@@ -188,6 +188,7 @@ async function main() {
     check(d2.delivery.late && d2.delivery.meter === "sheets_revised" && d2.delivery.priceCents === 300, "late revised delivery billed at $3", d2.delivery);
     check(d2.delivery.credit?.amountCents === 300 && d2.delivery.credit.items[0].status === "sent", "late credit of $3 granted", d2.delivery.credit);
     check(d2.delivery.lateBy === "2 h 11 min", "late by 2 h 11 min", d2.delivery.lateBy);
+    check(d2.sheet.status === "credited" && d2.sheet.late, "late sheet with a credit is status credited", d2.sheet.status);
     check(d2.delivery.identifier.endsWith(":sheet:AE101:rev:1:sheets_revised"), "revised identifier", d2.delivery.identifier);
 
     console.log("7. addendum 3 (specs only) and addendum 2");
@@ -205,7 +206,7 @@ async function main() {
     const ad101 = q.sheets.find((s) => s.sheetNumber === "AD101");
     const ae501 = q.sheets.find((s) => s.sheetNumber === "AE501")!;
     const d3 = await D.deliverSheet(ae501.id, [{ item: "Gypsum board ceiling", unit: "SF", qty: 640, source: "estimator" }], deps);
-    check(d3.delivery.stripe[0]?.status === "failed" && d3.sheet.status === "delivered", "Stripe failure stored, sheet still delivered", d3.delivery.stripe);
+    check(d3.delivery.stripe[0]?.status === "failed" && ["delivered", "credited"].includes(d3.sheet.status), "Stripe failure stored, sheet still delivered", d3.delivery.stripe);
     usageFails = false;
     const d3b = await D.deliverSheet(ae501.id, [], deps);
     check(d3b.delivery.stripe[0]?.status === "sent" && d3b.delivery.alreadyDelivered, "retry sends the failed meter event", d3b.delivery.stripe);

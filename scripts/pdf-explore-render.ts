@@ -12,7 +12,7 @@ async function main() {
   const vp = page.getViewport({ scale });
   const canvas = createCanvas(Math.round(vp.width), Math.round(vp.height));
   const t1 = Date.now();
-  await page.render({ canvas: canvas as any, viewport: vp }).promise;
+  await page.render({ canvas: canvas as unknown as HTMLCanvasElement, viewport: vp }).promise;
   const t2 = Date.now();
   const png = await canvas.encode("png");
   writeFileSync(out, png);

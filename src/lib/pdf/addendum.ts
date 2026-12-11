@@ -277,6 +277,20 @@ export function parseAddendumHeuristic(pages: PageText[], index: SheetIndexEntry
   };
 }
 
+/** The shared AddendumParse fields of a heuristic reading (drops the fields kept for debugging). */
+export function plainParse(h: AddendumHeuristics): AddendumParse {
+  return {
+    addendumNumber: h.addendumNumber,
+    issuedDate: h.issuedDate,
+    replaced: h.replaced,
+    added: h.added,
+    deleted: h.deleted,
+    specOnly: h.specOnly,
+    otherChanges: h.otherChanges,
+    summary: h.summary,
+  };
+}
+
 function list(xs: string[]): string {
   if (xs.length <= 1) return xs.join("");
   return `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;

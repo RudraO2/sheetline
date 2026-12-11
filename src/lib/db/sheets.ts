@@ -187,8 +187,11 @@ const sameBoxes = (a: ChangeInput["boxes"], b: ChangeInput["boxes"]) =>
  * Asks the AI to describe the change from the two crops; a replaced sheet with no visible change becomes
  * "unchanged" (not billed, shown as a $0 bill line).
  */
-export async function registerChange(ws: WorkspaceRow, sheetId: string, input: ChangeInput, deps: Deps = defaultDeps) {
+export async function registerChange(ws: WorkspaceRow, sheetId: string, inputRaw: ChangeInput, deps: Deps = defaultDeps) {
   const s = await getOwnSheet(ws, sheetId);
+  // A noisy diff can report hundreds of regions: keep the 300 largest, which is plenty to draw and to describe.
+  const input: ChangeInput =
+    inputRaw.boxes.length > 300 ? { ...inputRaw, boxes: [...inputRaw.boxes].sort((a, b) => b.w * b.h - a.w * a.h).slice(0, 300) } : inputRaw;
   if (s.kind !== "revised") throw new HttpError(409, "Only sheets replaced in an addendum have a change to compare.", { code: "not_revised" });
   if (input.oldCropPath) assertOwnPath(input.oldCropPath, ws.id, s.job_id, "crop");
   if (input.newCropPath) assertOwnPath(input.newCropPath, ws.id, s.job_id, "crop");

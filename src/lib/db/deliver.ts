@@ -164,10 +164,10 @@ export async function deliverSheet(sheetId: string, quantities: QuantityInput[],
   const key = sheetKey({ sheet_number: s.sheet_number, page_index: s.page_index, setSeq: s.plan_sets.seq });
   const identifier = meterIdentifier({ jobId: s.job_id, sheetKey: key, revision: s.revision, meter });
   const rushIdentifier = s.rush ? meterIdentifier({ jobId: s.job_id, sheetKey: key, revision: s.revision, meter: "rush_sheets" }) : null;
-  const now = await clockNow(ws, deps);
+  const [now, existing] = await Promise.all([clockNow(ws, deps), eventByIdentifier(identifier)]);
 
   // 1. Ledger row: the unique identifier makes this the only place a sheet can become billable.
-  let ev = await eventByIdentifier(identifier);
+  let ev = existing;
   let fresh = false;
   if (!ev && !alreadyDone) {
     const used = await usedThisPeriod(s.jobs.workspace_id, meter);
@@ -226,11 +226,15 @@ export async function deliverSheet(sheetId: string, quantities: QuantityInput[],
   }
 
   // 3. Stripe meter events (never throws; failures are stored and retried on the next call).
-  const stripe: DeliveryResult["stripe"] = [];
-  for (const e of [billed ? ev : null, rushEv].filter((x): x is UsageEventRow => !!x)) {
-    const r = await sendUsage(ws, e, deps);
-    stripe.push({ meter: e.meter, identifier: e.identifier, status: r.status, error: r.error });
-  }
+  // The meter and rush events are independent (own identifiers), so they go out together.
+  const stripe: DeliveryResult["stripe"] = await Promise.all(
+    [billed ? ev : null, rushEv]
+      .filter((x): x is UsageEventRow => !!x)
+      .map(async (e) => {
+        const r = await sendUsage(ws, e, deps);
+        return { meter: e.meter, identifier: e.identifier, status: r.status, error: r.error };
+      }),
+  );
 
   // 4. Sheet delivered. Late is decided once, against the clock time of the first delivery.
   const deliveredAt = alreadyDone && s.delivered_at ? s.delivered_at : now.toISOString();
@@ -253,31 +257,38 @@ export async function deliverSheet(sheetId: string, quantities: QuantityInput[],
   // 5. Late credit: the whole charge for this sheet (meter price and rush) comes back.
   let credit: DeliveryResult["credit"] = null;
   if (late && billed) {
+    const events = [ev!, rushEv].filter((x): x is UsageEventRow => !!x);
+    const granted = await Promise.all(events.map((e) => grantLate(ws, s, e, lateBy!, deps)));
     const items: NonNullable<DeliveryResult["credit"]>["items"] = [];
-    for (const e of [ev!, rushEv].filter((x): x is UsageEventRow => !!x)) {
-      const c = await grantLate(ws, s, e, lateBy!, deps);
-      if (c) {
-        items.push({
-          meter: e.meter,
-          amountCents: c.amount_cents,
-          status: c.stripe_status ?? "sent",
-          stripeObjectId: c.stripe_object_id,
-          stripeObjectType: c.stripe_object_type,
-          error: c.error,
-        });
-      }
-    }
+    granted.forEach((c, i) => {
+      if (!c) return;
+      items.push({
+        meter: events[i].meter,
+        amountCents: c.amount_cents,
+        status: c.stripe_status ?? "sent",
+        stripeObjectId: c.stripe_object_id,
+        stripeObjectType: c.stripe_object_type,
+        error: c.error,
+      });
+    });
     credit = { amountCents: items.reduce((n, i) => n + i.amountCents, 0), items };
+    // The sheet's charge came back: delivered -> credited. Our credits row is the record; a Stripe failure is retried
+    // on the next deliver call and shows as "not confirmed yet" on the bill line.
+    if (items.length) {
+      const { error } = await db().from("sheets").update({ status: "credited" }).eq("id", s.id).eq("status", "delivered");
+      if (error) throw new Error(`sheet credit status update failed: ${error.message}`);
+    }
   }
 
   // 6. Job status.
-  const job = await refreshJobStatus(s.job_id);
-
-  const fresh2 = await getSheetCtx(sheetId);
+  const [job, fresh2, qrows] = await Promise.all([
+    refreshJobStatus(s.job_id),
+    getSheetCtx(sheetId),
+    selectAll<{ sheet_id: string; item: string; unit: string; qty: number; source: "ai" | "estimator" }>((a, b) =>
+      db().from("quantities").select("sheet_id, item, unit, qty, source").eq("sheet_id", sheetId).order("created_at").order("id").range(a, b),
+    ),
+  ]);
   const urls = await signPaths("renders", [fresh2.image_path, fresh2.thumb_path]);
-  const qrows = await selectAll<{ sheet_id: string; item: string; unit: string; qty: number; source: "ai" | "estimator" }>((a, b) =>
-    db().from("quantities").select("sheet_id, item, unit, qty, source").eq("sheet_id", sheetId).order("created_at").order("id").range(a, b),
-  );
   const result: DeliveryResult = {
     sheetId: s.id,
     jobId: s.job_id,

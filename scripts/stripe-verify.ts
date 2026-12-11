@@ -1,7 +1,9 @@
 // Walks the whole Sheetline billing lifecycle in the Stripe sandbox and records what actually happens.
 // Results feed docs/stripe.md. Prints object IDs, statuses, amounts and error messages only, never keys.
 //
-//   npx tsx scripts/stripe-verify.ts [findings.json] [--keep]
+//   npx tsx scripts/stripe-verify.ts [findings.json] [--keep]               main lifecycle (flows A-D, about 5 min)
+//   npx tsx scripts/stripe-verify.ts [findings.json] --followup [--keep]    follow-up checks (F1-F5, about 4 min)
+//   npx tsx scripts/stripe-verify.ts [findings.json] --more [--keep]        ingestion lag, credit mapping, Checkout params (G1-G5, about 6 min)
 //
 // Flows:
 //   A  main lifecycle on a test clock: customer -> quote (3 metered prices) -> accept -> card -> credit grants ->
@@ -818,5 +820,199 @@ async function followup() {
   }
 }
 
+// ---------------- Third round (--more) ----------------
+// G1 how fast new meter events show up: invoice preview vs meter event summaries (decides the "Close the month" wait)
+// G2 close the month with one advance, then map credit balance transactions to the invoice (paid vs promotional share)
+// G3 a second month close: clock about two months ahead of real time, meter event without timestamp still lands
+// G4 Checkout params the app uses: pack with invoice_creation + custom_text + adaptive_pricing off, setup with custom_text
+// G5 customer portal session with our configuration
+async function more() {
+  note("G.meta", { startedAt: new Date().toISOString() });
+  const clocks: string[] = [];
+  const sessions: string[] = [];
+  const meterSum = async (customer: string, start: number, end: number) => {
+    const t = await meterTotals(customer, start, end);
+    return typeof t.sheets_taken_off === "number" ? t.sheets_taken_off : -1;
+  };
+  const previewQty = async (subId: string) => {
+    const p = await stripe.invoices.createPreview({ subscription: subId });
+    const line = p.lines.data.find((l) => l.pricing?.price_details?.price === P.sl_takeoff_sheet);
+    return { qty: line?.quantity ?? 0, subtotal: p.subtotal, total: p.total, credits: (p.total_pretax_credit_amounts ?? []).reduce((s, c) => s + c.amount, 0) };
+  };
+  try {
+    const clock = await stripe.testHelpers.testClocks.create({ frozen_time: nowSec(), name: "sheetline-verify G" });
+    clocks.push(clock.id);
+    const cust = await stripe.customers.create({
+      name: "Verify G Drywall",
+      email: "verify-g@example.com",
+      address: usAddress,
+      test_clock: clock.id,
+      metadata: { workspace_id: "verify-g", app: "sheetline-verify" },
+    });
+    const q = await stripe.quotes.create({ customer: cust.id, line_items: METERED.map((price) => ({ price })), collection_method: "charge_automatically" });
+    await stripe.quotes.finalizeQuote(q.id);
+    const acc = await stripe.quotes.accept(q.id);
+    const sub = await stripe.subscriptions.retrieve(acc.subscription as string);
+    const p1 = { start: sub.items.data[0].current_period_start, end: sub.items.data[0].current_period_end };
+    const pm = await stripe.paymentMethods.attach("pm_card_us", { customer: cust.id });
+    await stripe.customers.update(cust.id, { invoice_settings: { default_payment_method: pm.id } });
+    const promo = await stripe.billing.creditGrants.create({
+      customer: cust.id,
+      name: "Trial: first 10 sheets",
+      category: "promotional",
+      amount: { type: "monetary", monetary: { currency: "usd", value: 6000 } },
+      applicability_config: { scope: { prices: METERED.map((id) => ({ id })) } },
+    });
+    const paid = await stripe.billing.creditGrants.create({
+      customer: cust.id,
+      name: "Prepaid sheet credits: 50-sheet pack",
+      category: "paid",
+      amount: { type: "monetary", monetary: { currency: "usd", value: 25000 } },
+      applicability_config: { scope: { prices: METERED.map((id) => ({ id })) } },
+    });
+    note("G.setup", { clock: clock.id, customer: cust.id, subscription: sub.id, period: { start: iso(p1.start), end: iso(p1.end) }, grants: { promo: promo.id, paid: paid.id } });
+
+    // G1: 12 sheets ($72): trial $60 is used first, then $12 of the pack
+    const sentAt = Date.now();
+    for (let i = 1; i <= 12; i++) {
+      await stripe.billing.meterEvents.create({ event_name: "sheets_taken_off", payload: { stripe_customer_id: cust.id, value: "1" }, identifier: `verify:${cust.id}:g:${i}` });
+    }
+    const sendMs = Date.now() - sentAt;
+    let previewAt: number | null = null;
+    let summaryAt: number | null = null;
+    let lastPreview: unknown = null;
+    while (Date.now() - sentAt < 150_000 && (previewAt === null || summaryAt === null)) {
+      if (previewAt === null) {
+        const pv = await previewQty(sub.id);
+        lastPreview = pv;
+        if (pv.qty >= 12) previewAt = Date.now();
+      }
+      if (summaryAt === null && (await meterSum(cust.id, p1.start, p1.end)) >= 12) summaryAt = Date.now();
+      await sleep(2000);
+    }
+    note("G1.ingest_lag", {
+      send_ms_for_12_events: sendMs,
+      preview_seconds: previewAt ? Math.round((previewAt - sentAt) / 1000) : null,
+      summary_seconds: summaryAt ? Math.round((summaryAt - sentAt) / 1000) : null,
+      last_preview: lastPreview,
+    });
+
+    // G2: one advance past finalization, then credit balance transactions per invoice
+    const target = p1.end + 3600 + 120;
+    const advStart = Date.now();
+    await stripe.testHelpers.testClocks.advance(clock.id, { frozen_time: target });
+    await waitClock(clock.id, "G2.advance");
+    let inv: Stripe.Invoice | null = null;
+    for (let i = 0; i < 20; i++) {
+      const list = await stripe.invoices.list({ customer: cust.id, limit: 5 });
+      inv = list.data.find((x) => x.billing_reason === "subscription_cycle") ?? null;
+      if (inv && inv.status === "paid") break;
+      await sleep(3000);
+    }
+    note("G2.invoice", inv ? { ...invoiceSummary(inv), seconds_after_advance_start: Math.round((Date.now() - advStart) / 1000) } : null);
+    const cbt = await stripe.billing.creditBalanceTransactions.list({ customer: cust.id, limit: 100 });
+    note(
+      "G2.credit_balance_transactions",
+      cbt.data.map((t) => ({
+        id: t.id,
+        type: t.type,
+        grant: typeof t.credit_grant === "string" ? t.credit_grant : t.credit_grant.id,
+        amount: t.debit?.amount?.monetary?.value ?? t.credit?.amount?.monetary?.value ?? null,
+        debit_type: t.debit?.type ?? null,
+        invoice: t.debit?.credits_applied ? (typeof t.debit.credits_applied.invoice === "string" ? t.debit.credits_applied.invoice : t.debit.credits_applied.invoice.id) : null,
+        line: t.debit?.credits_applied?.invoice_line_item ?? null,
+      })),
+    );
+
+    // G3: second close, then a meter event with no timestamp while the clock is ~2 months ahead
+    const sub2 = await stripe.subscriptions.retrieve(sub.id);
+    const p2 = { start: sub2.items.data[0].current_period_start, end: sub2.items.data[0].current_period_end };
+    await stripe.billing.meterEvents.create({ event_name: "sheets_revised", payload: { stripe_customer_id: cust.id, value: "1" }, identifier: `verify:${cust.id}:g:p2` });
+    await sleep(65_000);
+    await stripe.testHelpers.testClocks.advance(clock.id, { frozen_time: p2.end + 3600 + 120 });
+    await waitClock(clock.id, "G3.advance");
+    const list2 = await stripe.invoices.list({ customer: cust.id, limit: 5 });
+    note("G3.invoices", list2.data.map((x) => ({ id: x.id, reason: x.billing_reason, status: x.status, total: x.total, period_end: iso(x.period_end) })));
+    const clockNow3 = (await stripe.testHelpers.testClocks.retrieve(clock.id)).frozen_time;
+    const ev3 = await attempt("G3.event_two_months_ahead", () =>
+      stripe.billing.meterEvents.create({ event_name: "sheets_taken_off", payload: { stripe_customer_id: cust.id, value: "1" }, identifier: `verify:${cust.id}:g:p3` }),
+    );
+    note("G3.event_two_months_ahead", { clock: iso(clockNow3), real: iso(nowSec()), ahead_days: Math.round((clockNow3 - nowSec()) / 86400), accepted: !!ev3, timestamp: iso(ev3?.timestamp) });
+    const sub3 = await stripe.subscriptions.retrieve(sub.id);
+    const p3 = { start: sub3.items.data[0].current_period_start, end: sub3.items.data[0].current_period_end };
+    const s3Start = Date.now();
+    let s3 = -1;
+    while (Date.now() - s3Start < 120_000) {
+      s3 = await meterSum(cust.id, p3.start, p3.end);
+      if (s3 >= 1) break;
+      await sleep(4000);
+    }
+    note("G3.period3_summary", { period: { start: iso(p3.start), end: iso(p3.end) }, sheets_taken_off: s3, seconds: Math.round((Date.now() - s3Start) / 1000) });
+
+    // G4: Checkout params used by the app
+    const base = "http://localhost:3000";
+    const pmc = catalog.paymentMethodConfigurationId;
+    const pack = await attempt("G4.pack_session", () =>
+      stripe.checkout.sessions.create({
+        mode: "payment",
+        customer: cust.id,
+        line_items: [{ price: P.sl_pack_50, quantity: 1 }],
+        success_url: `${base}/app/billing?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
+        cancel_url: `${base}/app/billing?checkout=cancel`,
+        billing_address_collection: "required",
+        adaptive_pricing: { enabled: false },
+        invoice_creation: { enabled: true, invoice_data: { description: "Prepaid sheet credits for Sheetline takeoffs", metadata: { workspace_id: "verify-g", kind: "pack" } } },
+        custom_text: { submit: { message: "The $250 becomes prepaid sheet credits for Sheetline takeoff work." } },
+        payment_intent_data: { setup_future_usage: "off_session", description: "Sheetline: 50-sheet pack of prepaid sheet credits", metadata: { workspace_id: "verify-g", kind: "pack", packs: "1" } },
+        metadata: { workspace_id: "verify-g", kind: "pack", packs: "1" },
+        locale: "en",
+        ...(pmc ? { payment_method_configuration: pmc } : {}),
+      }),
+    );
+    if (pack) {
+      sessions.push(pack.id);
+      note("G4.pack_session", { id: pack.id, amount_total: pack.amount_total, currency: pack.currency, payment_method_types: pack.payment_method_types, invoice_creation: pack.invoice_creation?.enabled ?? null, url_host: pack.url ? new URL(pack.url).host : null });
+    }
+    const setup = await attempt("G4.setup_session", () =>
+      stripe.checkout.sessions.create({
+        mode: "setup",
+        customer: cust.id,
+        currency: "usd",
+        success_url: `${base}/app/onboarding?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
+        cancel_url: `${base}/app/onboarding?checkout=cancel`,
+        billing_address_collection: "required",
+        custom_text: { submit: { message: "Your card is saved for monthly takeoff invoices. Nothing is charged today." } },
+        setup_intent_data: { description: "Card for Sheetline takeoff invoices", metadata: { workspace_id: "verify-g", kind: "setup" } },
+        metadata: { workspace_id: "verify-g", kind: "setup" },
+        locale: "en",
+        ...(pmc ? { payment_method_configuration: pmc } : {}),
+      }),
+    );
+    if (setup) {
+      sessions.push(setup.id);
+      note("G4.setup_session", { id: setup.id, payment_method_types: setup.payment_method_types, url_host: setup.url ? new URL(setup.url).host : null });
+    }
+
+    // G5: customer portal
+    const cat = JSON.parse(readFileSync(resolve(process.cwd(), "src/lib/stripe/catalog.json"), "utf8")) as { portalConfigurationId: string | null };
+    const portal = await attempt("G5.portal", () =>
+      stripe.billingPortal.sessions.create({ customer: cust.id, return_url: `${base}/app/billing`, ...(cat.portalConfigurationId ? { configuration: cat.portalConfigurationId } : {}) }),
+    );
+    if (portal) note("G5.portal", { url_host: new URL(portal.url).host, configuration: typeof portal.configuration === "string" ? portal.configuration : portal.configuration?.id });
+  } catch (e) {
+    note("G.fatal", errInfo(e));
+  } finally {
+    for (const id of sessions) await attempt(`G.cleanup.session_${id}`, () => stripe.checkout.sessions.expire(id));
+    if (!KEEP) for (const id of clocks) {
+      const d = await attempt(`G.cleanup.clock_${id}`, () => stripe.testHelpers.testClocks.del(id));
+      if (d) note(`G.cleanup.clock_${id}`, { deleted: d.deleted });
+    }
+    note("G.finished", { seconds: Math.round((Date.now() - t0) / 1000) });
+    writeFileSync(OUT, JSON.stringify(findings, null, 2));
+    console.log(`findings written to ${OUT}`);
+  }
+}
+
 if (args.includes("--followup")) followup();
+else if (args.includes("--more")) more();
 else main();

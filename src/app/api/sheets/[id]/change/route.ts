@@ -7,10 +7,12 @@ import { idParam, ok, readJson, route, sessionWorkspace, type IdContext } from "
 import { diffBoxSchema, storagePath } from "@/lib/domain/schemas";
 import { registerChange } from "@/lib/db/sheets";
 
+// Calls Stripe or the AI. Node.js runtime is the default; no `runtime` export, because Cache Components (next.config)
+// does not allow one, not even "nodejs" (node_modules/next/dist/docs/.../route-segment-config/runtime.md).
 export const maxDuration = 120;
 
 const schema = z.object({
-  boxes: z.array(diffBoxSchema).max(500),
+  boxes: z.array(diffBoxSchema).max(5000), // the server keeps the 300 largest
   ratio: z.number().finite().min(0).max(1),
   width: z.number().finite().min(0),
   height: z.number().finite().min(0),

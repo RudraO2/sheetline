@@ -1,0 +1,2337 @@
+{
+ "project": "State of Maine BGS project 3843, Wellness Center re-use renovation (public bid documents)",
+ "source": "https://www.maine.gov/dafs/bgs/node/42",
+ "generatedAt": "2026-12-11T16:04:53.427Z",
+ "generator": "scripts/pdf-fixtures.ts",
+ "renderWidth": 2400,
+ "thumbWidth": 480,
+ "sets": {
+  "base": {
+   "file": "/samples/maine-3843/drawings.pdf",
+   "pages": 6,
+   "pageSizesIn": [
+    "42x30"
+   ],
+   "textItems": 2639,
+   "indexSource": "ai",
+   "indexModel": "gemini-3.5-flash",
+   "indexError": null,
+   "indexMs": 97,
+   "aiPages": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "index": [
+    {
+     "pageIndex": 0,
+     "sheetNumber": "GI001",
+     "title": "COVER SHEET",
+     "revision": "0",
+     "revisionDate": "2026-04-22",
+     "discipline": "general",
+     "tradeRelevant": false,
+     "relevanceReason": "Cover sheet with project information and site plan maps only.",
+     "scaleText": null,
+     "isNarrative": false
+    },
+    {
+     "pageIndex": 1,
+     "sheetNumber": "GI002",
+     "title": "SYMBOLS AND ABBREVIATIONS",
+     "revision": "0",
+     "revisionDate": "2026-04-22",
+     "discipline": "general",
+     "tradeRelevant": false,
+     "relevanceReason": "General symbols, legends, and abbreviations sheet with no plan scope.",
+     "scaleText": "1/8\" = 1'-0\"",
+     "isNarrative": false
+    },
+    {
+     "pageIndex": 2,
+     "sheetNumber": "GI003",
+     "title": "CODE REVIEW NOTES",
+     "revision": "0",
+     "revisionDate": "2026-04-22",
+     "discipline": "general",
+     "tradeRelevant": false,
+     "relevanceReason": "Code compliance notes and egress plan with no drywall or paint scope.",
+     "scaleText": "1/8\" = 1'-0\"",
+     "isNarrative": false
+    },
+    {
+     "pageIndex": 3,
+     "sheetNumber": "AD101",
+     "title": "FIRST FLOOR REMOVALS PLAN",
+     "revision": "0",
+     "revisionDate": "2026-04-22",
+     "discipline": "demolition",
+     "tradeRelevant": true,
+     "relevanceReason": "Shows demolition of partitions, ceilings, and removal locations requiring patch and infill work.",
+     "scaleText": "1/8\" = 1'-0\"",
+     "isNarrative": false
+    },
+    {
+     "pageIndex": 4,
+     "sheetNumber": "AE101",
+     "title": "FIRST FLOOR PLAN & DETAILS",
+     "revision": "0",
+     "revisionDate": "2026-04-22",
+     "discipline": "architectural",
+     "tradeRelevant": true,
+     "relevanceReason": "Contains first floor plan, reflected ceiling plans, in-wall blocking requirements, and door/frame paint details.",
+     "scaleText": "1/8\" = 1'-0\"",
+     "isNarrative": false
+    },
+    {
+     "pageIndex": 5,
+     "sheetNumber": "AE501",
+     "title": "REMOVAL AND CONSTRUCTION DETAILS",
+     "revision": "0",
+     "revisionDate": "2026-04-22",
+     "discipline": "architectural",
+     "tradeRelevant": true,
+     "relevanceReason": "Contains stair, slab, storefront sill, and railing details including painted steel items.",
+     "scaleText": "1 1/2\" = 1'-0\"",
+     "isNarrative": false
+    }
+   ],
+   "heuristicIndex": [
+    {
+     "pageIndex": 0,
+     "sheetNumber": "GI001",
+     "title": "COVER SHEET",
+     "revision": "0",
+     "revisionDate": "2026-04-22",
+     "discipline": "general",
+     "tradeRelevant": false,
+     "relevanceReason": "General information sheet (cover, symbols, code notes); nothing to measure for drywall or paint.",
+     "scaleText": null,
+     "isNarrative": false
+    },
+    {
+     "pageIndex": 1,
+     "sheetNumber": "GI002",
+     "title": "SYMBOLS AND ABBREVIATIONS",
+     "revision": "0",
+     "revisionDate": "2026-04-22",
+     "discipline": "general",
+     "tradeRelevant": false,
+     "relevanceReason": "General information sheet (cover, symbols, code notes); nothing to measure for drywall or paint.",
+     "scaleText": "1/8\" = 1'-0\"",
+     "isNarrative": false
+    },
+    {
+     "pageIndex": 2,
+     "sheetNumber": "GI003",
+     "title": "CODE REVIEW NOTES",
+     "revision": "0",
+     "revisionDate": "2026-04-22",
+     "discipline": "general",
+     "tradeRelevant": false,
+     "relevanceReason": "General information sheet (cover, symbols, code notes); nothing to measure for drywall or paint.",
+     "scaleText": "1/8\" = 1'-0\"",
+     "isNarrative": false
+    },
+    {
+     "pageIndex": 3,
+     "sheetNumber": "AD101",
+     "title": "FIRST FLOOR REMOVALS PLAN",
+     "revision": "0",
+     "revisionDate": "2026-04-22",
+     "discipline": "demolition",
+     "tradeRelevant": true,
+     "relevanceReason": "Removals plan shows walls and openings being removed or infilled, which sets patch, repair and paint scope.",
+     "scaleText": "1/8\" = 1'-0\"",
+     "isNarrative": false
+    },
+    {
+     "pageIndex": 4,
+     "sheetNumber": "AE101",
+     "title": "FIRST FLOOR PLAN & DETAILS",
+     "revision": "0",
+     "revisionDate": "2026-04-22",
+     "discipline": "architectural",
+     "tradeRelevant": true,
+     "relevanceReason": "Floor plan shows the walls, doors and rooms to measure.",
+     "scaleText": "1/8\" = 1'-0\"",
+     "isNarrative": false
+    },
+    {
+     "pageIndex": 5,
+     "sheetNumber": "AE501",
+     "title": "REMOVAL AND CONSTRUCTION DETAILS",
+     "revision": "0",
+     "revisionDate": "2026-04-22",
+     "discipline": "architectural",
+     "tradeRelevant": true,
+     "relevanceReason": "Details and sections show wall assemblies, heights and finishes.",
+     "scaleText": "1 1/2\" = 1'-0\"",
+     "isNarrative": false
+    }
+   ]
+  },
+  "add1": {
+   "file": "/samples/maine-3843/addendum-1.pdf",
+   "pages": 5,
+   "pageSizesIn": [
+    "9x11",
+    "17x11",
+    "42x30"
+   ],
+   "textItems": 1465,
+   "indexSource": "ai",
+   "indexModel": "gemini-3.5-flash",
+   "indexError": null,
+   "indexMs": 50,
+   "aiPages": [
+    3,
+    4
+   ],
+   "index": [
+    {
+     "pageIndex": 0,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 1,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Scanned page with no text layer (for example a sign-in sheet); not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 2,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 3,
+     "sheetNumber": "AE101",
+     "title": "FIRST FLOOR PLAN & DETAILS",
+     "revision": "1",
+     "revisionDate": "2026-07-27",
+     "discipline": "architectural",
+     "tradeRelevant": true,
+     "relevanceReason": "Shows first floor plans, vestibule reflected ceiling plan, canopy details, and wall partitioning annotations relevant for drywall and ceiling scope.",
+     "scaleText": "1/8\" = 1'-0\"",
+     "isNarrative": false
+    },
+    {
+     "pageIndex": 4,
+     "sheetNumber": "AE501",
+     "title": "REMOVAL AND CONSTRUCTION DETAILS",
+     "revision": "1",
+     "revisionDate": "2026-07-27",
+     "discipline": "architectural",
+     "tradeRelevant": true,
+     "relevanceReason": "Contains architectural construction and removal details including painted steel post callouts.",
+     "scaleText": "1/8\" = 1'-0\"",
+     "isNarrative": false
+    }
+   ],
+   "heuristicIndex": [
+    {
+     "pageIndex": 0,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 1,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Scanned page with no text layer (for example a sign-in sheet); not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 2,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 3,
+     "sheetNumber": "AE101",
+     "title": "FIRST FLOOR PLAN & DETAILS",
+     "revision": "1",
+     "revisionDate": "2026-07-27",
+     "discipline": "architectural",
+     "tradeRelevant": true,
+     "relevanceReason": "Floor plan shows the walls, doors and rooms to measure.",
+     "scaleText": "1/8\" = 1'-0\"",
+     "isNarrative": false
+    },
+    {
+     "pageIndex": 4,
+     "sheetNumber": "AE501",
+     "title": "REMOVAL AND CONSTRUCTION DETAILS",
+     "revision": "1",
+     "revisionDate": "2026-07-27",
+     "discipline": "architectural",
+     "tradeRelevant": true,
+     "relevanceReason": "Details and sections show wall assemblies, heights and finishes.",
+     "scaleText": "1/8\" = 1'-0\"",
+     "isNarrative": false
+    }
+   ]
+  },
+  "add2": {
+   "file": "/samples/maine-3843/addendum-2.pdf",
+   "pages": 34,
+   "pageSizesIn": [
+    "9x11",
+    "42x30"
+   ],
+   "textItems": 3657,
+   "indexSource": "ai",
+   "indexModel": "gemini-3.5-flash",
+   "indexError": null,
+   "indexMs": 35,
+   "aiPages": [
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    31,
+    32,
+    33
+   ],
+   "index": [
+    {
+     "pageIndex": 0,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 1,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 2,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 3,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 4,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 5,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 6,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 7,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 8,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 9,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 10,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 11,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 12,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 13,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 14,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 15,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 16,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 17,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 18,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 19,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 20,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 21,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 22,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 23,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 24,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 25,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 26,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 27,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 28,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 29,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 30,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 31,
+     "sheetNumber": "AD101",
+     "title": "FIRST FLOOR REMOVALS PLAN",
+     "revision": "2",
+     "revisionDate": "2026-08-03",
+     "discipline": "demolition",
+     "tradeRelevant": true,
+     "relevanceReason": "Shows removal of existing ceilings, partitions, and details patching requirements for wall and ceiling surfaces.",
+     "scaleText": "1/8\" = 1'-0\"",
+     "isNarrative": false
+    },
+    {
+     "pageIndex": 32,
+     "sheetNumber": "AE101",
+     "title": "FIRST FLOOR PLAN & DETAILS",
+     "revision": "2",
+     "revisionDate": "2026-08-03",
+     "discipline": "architectural",
+     "tradeRelevant": true,
+     "relevanceReason": "Includes vestibule reflected ceiling plan, in-wall blocking requirements, wall types, and painted exterior downspouts.",
+     "scaleText": "1/8\" = 1'-0\"",
+     "isNarrative": false
+    },
+    {
+     "pageIndex": 33,
+     "sheetNumber": "AE501",
+     "title": "REMOVAL AND CONSTRUCTION DETAILS",
+     "revision": "2",
+     "revisionDate": "2026-08-03",
+     "discipline": "architectural",
+     "tradeRelevant": true,
+     "relevanceReason": "Includes stair details requiring painted steel posts.",
+     "scaleText": "1/8\" = 1'-0\"",
+     "isNarrative": false
+    }
+   ],
+   "heuristicIndex": [
+    {
+     "pageIndex": 0,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 1,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 2,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 3,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 4,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 5,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 6,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 7,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 8,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 9,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 10,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 11,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 12,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 13,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 14,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 15,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 16,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 17,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 18,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 19,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 20,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 21,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 22,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 23,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 24,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 25,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 26,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 27,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 28,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 29,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 30,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 31,
+     "sheetNumber": "AD101",
+     "title": "FIRST FLOOR REMOVALS PLAN",
+     "revision": "2",
+     "revisionDate": "2026-08-03",
+     "discipline": "demolition",
+     "tradeRelevant": true,
+     "relevanceReason": "Removals plan shows walls and openings being removed or infilled, which sets patch, repair and paint scope.",
+     "scaleText": "1/8\" = 1'-0\"",
+     "isNarrative": false
+    },
+    {
+     "pageIndex": 32,
+     "sheetNumber": "AE101",
+     "title": "FIRST FLOOR PLAN & DETAILS",
+     "revision": "2",
+     "revisionDate": "2026-08-03",
+     "discipline": "architectural",
+     "tradeRelevant": true,
+     "relevanceReason": "Floor plan shows the walls, doors and rooms to measure.",
+     "scaleText": "1/8\" = 1'-0\"",
+     "isNarrative": false
+    },
+    {
+     "pageIndex": 33,
+     "sheetNumber": "AE501",
+     "title": "REMOVAL AND CONSTRUCTION DETAILS",
+     "revision": "2",
+     "revisionDate": "2026-08-03",
+     "discipline": "architectural",
+     "tradeRelevant": true,
+     "relevanceReason": "Details and sections show wall assemblies, heights and finishes.",
+     "scaleText": "1/8\" = 1'-0\"",
+     "isNarrative": false
+    }
+   ]
+  },
+  "add3": {
+   "file": "/samples/maine-3843/addendum-3.pdf",
+   "pages": 6,
+   "pageSizesIn": [
+    "9x11"
+   ],
+   "textItems": 554,
+   "indexSource": "heuristic",
+   "indexModel": null,
+   "indexError": null,
+   "indexMs": 1,
+   "aiPages": [],
+   "index": [
+    {
+     "pageIndex": 0,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 1,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 2,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 3,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 4,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 5,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    }
+   ],
+   "heuristicIndex": [
+    {
+     "pageIndex": 0,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 1,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 2,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 3,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 4,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    },
+    {
+     "pageIndex": 5,
+     "sheetNumber": null,
+     "title": null,
+     "revision": "0",
+     "revisionDate": null,
+     "discipline": "narrative",
+     "tradeRelevant": false,
+     "relevanceReason": "Text page (addendum, RFI log or spec section), not a drawing.",
+     "scaleText": null,
+     "isNarrative": true
+    }
+   ]
+  }
+ },
+ "addenda": {
+  "add1": {
+   "source": "ai",
+   "model": "gemini-3.5-flash-lite",
+   "error": null,
+   "ms": 6,
+   "parse": {
+    "addendumNumber": 1,
+    "issuedDate": "2026-07-28",
+    "replaced": [
+     {
+      "sheetNumber": "AE101",
+      "quote": "3. Sheet AE101, First Floor Plan & Details, DELETE and REPLACE with attached Sheet a. Clarified Entry Stair Lending Dimension. b. Added sidewalk control Joints. c. Clarified sidewalk thickness and mix psi. d. Clarified existing wall insulation R-value e. Clarified canopy connection"
+     },
+     {
+      "sheetNumber": "AE501",
+      "quote": "4. Sheet AE501, Removal & Construction Details, DELETE and REPLACE with attached Sheet. a. Added North sidewalk plan. b. Clarified stair railing note. c. Added abrasive nosing."
+     }
+    ],
+    "added": [],
+    "deleted": [],
+    "specOnly": false,
+    "otherChanges": [
+     "Mandatory Pre-Bid Attendance Sheet attached.",
+     "See attached RFI Log."
+    ],
+    "summary": "This addendum revises two drawing sheets and includes clarifications like the pre-bid attendance sheet and RFI log. You will need to review sheets AE101 and AE501 for the updated takeoff items."
+   },
+   "heuristic": {
+    "addendumNumber": 1,
+    "issuedDate": "2026-07-28",
+    "replaced": [
+     {
+      "sheetNumber": "AE101",
+      "quote": "Sheet AE101, First Floor Plan & Details, DELETE and REPLACE with attached Sheet a. Clarified Entry Stair Lending Dimension. b. Added sidewalk control Joints. c. Clarified sidewalk thickness and mix psi. d. Clarified existing wall insulation R-value e. Clarified canopy connection"
+     },
+     {
+      "sheetNumber": "AE501",
+      "quote": "Sheet AE501, Removal & Construction Details, DELETE and REPLACE with attached Sheet. a. Added North sidewalk plan. b. Clarified stair railing note. c. Added abrasive nosing."
+     }
+    ],
+    "added": [],
+    "deleted": [],
+    "specOnly": false,
+    "otherChanges": [
+     "Clarifications: \"Mandatory Pre-Bid Attendance Sheet attached.\"",
+     "Clarifications: \"See attached RFI Log.\""
+    ],
+    "summary": "Addendum 1 replaces 2 drawing sheets: AE101 and AE501. No spec sections change."
+   },
+   "warnings": []
+  },
+  "add2": {
+   "source": "ai",
+   "model": "gemini-3.5-flash",
+   "error": null,
+   "ms": 16,
+   "parse": {
+    "addendumNumber": 2,
+    "issuedDate": "2026-08-03",
+    "replaced": [
+     {
+      "sheetNumber": "AD101",
+      "quote": "4. Sheet AD101, First Floor Removals Plan, DELETE and REPLACE with attached Sheet a. Clarified doorbell and card reader"
+     },
+     {
+      "sheetNumber": "AE101",
+      "quote": "5. Sheet AE101, First Floor Plan & Details, DELETE and REPLACE with attached Sheet a. Clarified doorbell and card reader"
+     },
+     {
+      "sheetNumber": "AE501",
+      "quote": "6. Sheet AE501, Removal & Construction Details, DELETE and REPLACE with attached Sheet. a. Clarified stair railing. b. Clarified stair risers. c. Clarified canopy tie backs. d. Clarified height of canopy."
+     }
+    ],
+    "added": [],
+    "deleted": [],
+    "specOnly": false,
+    "otherChanges": [
+     "Specification section 014000 (Quality Requirements) deleted and replaced.",
+     "Specification section 087100 (Door Hardware Standards) added.",
+     "Clarification provided: see attached RFI Log dated 8/3/26."
+    ],
+    "summary": "This addendum revises three architectural drawing sheets and updates specifications for quality requirements and door hardware standards. Review sheets AD101, AE101, and AE501 for revised floor plan and construction detail takeoffs."
+   },
+   "heuristic": {
+    "addendumNumber": 2,
+    "issuedDate": "2026-08-03",
+    "replaced": [
+     {
+      "sheetNumber": "AD101",
+      "quote": "Sheet AD101, First Floor Removals Plan, DELETE and REPLACE with attached Sheet a. Clarified doorbell and card reader"
+     },
+     {
+      "sheetNumber": "AE101",
+      "quote": "Sheet AE101, First Floor Plan & Details, DELETE and REPLACE with attached Sheet a. Clarified doorbell and card reader"
+     },
+     {
+      "sheetNumber": "AE501",
+      "quote": "Sheet AE501, Removal & Construction Details, DELETE and REPLACE with attached Sheet. a. Clarified stair railing. b. Clarified stair risers. c. Clarified canopy tie backs. d. Clarified height of canopy."
+     }
+    ],
+    "added": [],
+    "deleted": [],
+    "specOnly": false,
+    "otherChanges": [
+     "Clarifications: \"See attached RFI Log dated 8/3/26.\"",
+     "Spec section 014000 (Quality Requirements) replaced: \"Section 014000, Quality Requirements, DELETE and REPLACE with attached Document. a. Clarified Owner Inspections.\"",
+     "Spec section 087100 (Door Hardware Standards) added: \"Section 087100, Door Hardware Standards – Rev. 20260528 and Security Access Control & Digital Video Management (DVM) – Building Control Center (BCC) Integration & Minimum Requirements, ADD ATTACHED DOCUMENTS.\""
+    ],
+    "summary": "Addendum 2 replaces 3 drawing sheets: AD101, AE101 and AE501. It also changes spec sections 014000 and 087100."
+   },
+   "warnings": []
+  },
+  "add3": {
+   "source": "ai",
+   "model": "gemini-3.5-flash",
+   "error": null,
+   "ms": 4,
+   "parse": {
+    "addendumNumber": 3,
+    "issuedDate": "2026-08-04",
+    "replaced": [],
+    "added": [],
+    "deleted": [],
+    "specOnly": true,
+    "otherChanges": [
+     "Clarifications: \"See attached RFI Log dated 8/4/26.\"",
+     "Spec section 011000 (Summary) replaced: \"Section 011000, Summary, DELETE and REPLACE with attached Document. a. Extend Bid Date.\"",
+     "Response to RFIs moved from Monday, August 3, 2026 to Monday, August 10, 2026, 2:00pm.",
+     "Final Addendum moved from Monday, August 3, 2026 to Monday, August 10, 2026, 2:00pm.",
+     "Bids Due moved from Thursday, August 6, 2026 to Thursday, August 13, 2026, 2:00pm.",
+     "Notice of Award moved from Thursday, August 20, 2026 to Thursday, August 27, 2026.",
+     "Construction Start Date moved from Thursday, September 3, 2026 to Thursday, September 10, 2026.",
+     "Substantial Completion moved from Monday, November 30, 2026 to Monday, December 7, 2026."
+    ],
+    "summary": "This addendum only provides clarifications and updates Specification Section 011000 (Summary) while extending the bid date. Only the specifications change, so no drawing sheets need a new takeoff."
+   },
+   "heuristic": {
+    "addendumNumber": 3,
+    "issuedDate": "2026-08-04",
+    "replaced": [],
+    "added": [],
+    "deleted": [],
+    "specOnly": true,
+    "otherChanges": [
+     "Clarifications: \"See attached RFI Log dated 8/4/26.\"",
+     "Spec section 011000 (Summary) replaced: \"Section 011000, Summary, DELETE and REPLACE with attached Document. a. Extend Bid Date.\"",
+     "Response to RFIs moved from Monday, August 3, 2026 to Monday, August 10, 2026, 2:00pm.",
+     "Final Addendum moved from Monday, August 3, 2026 to Monday, August 10, 2026, 2:00pm.",
+     "Bids Due moved from Thursday, August 6, 2026 to Thursday, August 13, 2026, 2:00pm.",
+     "Notice of Award moved from Thursday, August 20, 2026 to Thursday, August 27, 2026.",
+     "Construction Start Date moved from Thursday, September 3, 2026 to Thursday, September 10, 2026.",
+     "Substantial Completion moved from Monday, November 30, 2026 to Monday, December 7, 2026."
+    ],
+    "summary": "Addendum 3 changes the specifications only; no drawing sheets are replaced, added or deleted. The bid date moves from Thursday, August 6, 2026 to Thursday, August 13, 2026 at 2:00pm."
+   },
+   "warnings": []
+  }
+ },
+ "renders": [
+  {
+   "set": "base",
+   "pageIndex": 0,
+   "sheetNumber": "GI001",
+   "revision": "0",
+   "image": "/samples/maine-3843/renders/base-GI001-r0.png",
+   "thumb": "/samples/maine-3843/renders/base-GI001-r0-thumb.png",
+   "width": 2400,
+   "height": 1714,
+   "thumbWidth": 480,
+   "thumbHeight": 343,
+   "bytes": 1624700,
+   "ms": 10194
+  },
+  {
+   "set": "base",
+   "pageIndex": 1,
+   "sheetNumber": "GI002",
+   "revision": "0",
+   "image": "/samples/maine-3843/renders/base-GI002-r0.png",
+   "thumb": "/samples/maine-3843/renders/base-GI002-r0-thumb.png",
+   "width": 2400,
+   "height": 1714,
+   "thumbWidth": 480,
+   "thumbHeight": 343,
+   "bytes": 668921,
+   "ms": 1112
+  },
+  {
+   "set": "base",
+   "pageIndex": 2,
+   "sheetNumber": "GI003",
+   "revision": "0",
+   "image": "/samples/maine-3843/renders/base-GI003-r0.png",
+   "thumb": "/samples/maine-3843/renders/base-GI003-r0-thumb.png",
+   "width": 2400,
+   "height": 1714,
+   "thumbWidth": 480,
+   "thumbHeight": 343,
+   "bytes": 890126,
+   "ms": 18425
+  },
+  {
+   "set": "base",
+   "pageIndex": 3,
+   "sheetNumber": "AD101",
+   "revision": "0",
+   "image": "/samples/maine-3843/renders/base-AD101-r0.png",
+   "thumb": "/samples/maine-3843/renders/base-AD101-r0-thumb.png",
+   "width": 2400,
+   "height": 1714,
+   "thumbWidth": 480,
+   "thumbHeight": 343,
+   "bytes": 409644,
+   "ms": 1965
+  },
+  {
+   "set": "base",
+   "pageIndex": 4,
+   "sheetNumber": "AE101",
+   "revision": "0",
+   "image": "/samples/maine-3843/renders/base-AE101-r0.png",
+   "thumb": "/samples/maine-3843/renders/base-AE101-r0-thumb.png",
+   "width": 2400,
+   "height": 1714,
+   "thumbWidth": 480,
+   "thumbHeight": 343,
+   "bytes": 1389391,
+   "ms": 6566
+  },
+  {
+   "set": "base",
+   "pageIndex": 5,
+   "sheetNumber": "AE501",
+   "revision": "0",
+   "image": "/samples/maine-3843/renders/base-AE501-r0.png",
+   "thumb": "/samples/maine-3843/renders/base-AE501-r0-thumb.png",
+   "width": 2400,
+   "height": 1714,
+   "thumbWidth": 480,
+   "thumbHeight": 343,
+   "bytes": 1060258,
+   "ms": 2311
+  },
+  {
+   "set": "add1",
+   "pageIndex": 3,
+   "sheetNumber": "AE101",
+   "revision": "1",
+   "image": "/samples/maine-3843/renders/add1-AE101-r1.png",
+   "thumb": "/samples/maine-3843/renders/add1-AE101-r1-thumb.png",
+   "width": 2400,
+   "height": 1714,
+   "thumbWidth": 480,
+   "thumbHeight": 343,
+   "bytes": 1429276,
+   "ms": 7114
+  },
+  {
+   "set": "add1",
+   "pageIndex": 4,
+   "sheetNumber": "AE501",
+   "revision": "1",
+   "image": "/samples/maine-3843/renders/add1-AE501-r1.png",
+   "thumb": "/samples/maine-3843/renders/add1-AE501-r1-thumb.png",
+   "width": 2400,
+   "height": 1714,
+   "thumbWidth": 480,
+   "thumbHeight": 343,
+   "bytes": 1153291,
+   "ms": 2271
+  },
+  {
+   "set": "add2",
+   "pageIndex": 31,
+   "sheetNumber": "AD101",
+   "revision": "2",
+   "image": "/samples/maine-3843/renders/add2-AD101-r2.png",
+   "thumb": "/samples/maine-3843/renders/add2-AD101-r2-thumb.png",
+   "width": 2400,
+   "height": 1714,
+   "thumbWidth": 480,
+   "thumbHeight": 343,
+   "bytes": 434548,
+   "ms": 2452
+  },
+  {
+   "set": "add2",
+   "pageIndex": 32,
+   "sheetNumber": "AE101",
+   "revision": "2",
+   "image": "/samples/maine-3843/renders/add2-AE101-r2.png",
+   "thumb": "/samples/maine-3843/renders/add2-AE101-r2-thumb.png",
+   "width": 2400,
+   "height": 1714,
+   "thumbWidth": 480,
+   "thumbHeight": 343,
+   "bytes": 1504750,
+   "ms": 5842
+  },
+  {
+   "set": "add2",
+   "pageIndex": 33,
+   "sheetNumber": "AE501",
+   "revision": "2",
+   "image": "/samples/maine-3843/renders/add2-AE501-r2.png",
+   "thumb": "/samples/maine-3843/renders/add2-AE501-r2-thumb.png",
+   "width": 2400,
+   "height": 1714,
+   "thumbWidth": 480,
+   "thumbHeight": 343,
+   "bytes": 1204530,
+   "ms": 1849
+  }
+ ],
+ "diffs": [
+  {
+   "set": "add1",
+   "sheetNumber": "AE101",
+   "against": "base",
+   "revision": "1",
+   "ratio": 0.012949,
+   "drawingRatio": 0.01279,
+   "visiblyChanged": true,
+   "shift": {
+    "dx": 0,
+    "dy": 0
+   },
+   "boxes": [
+    {
+     "x": 55,
+     "y": 1292,
+     "w": 518,
+     "h": 333,
+     "region": "drawing",
+     "kind": "changed",
+     "pixels": 10391
+    },
+    {
+     "x": 61,
+     "y": 971,
+     "w": 1453,
+     "h": 280,
+     "region": "drawing",
+     "kind": "changed",
+     "pixels": 7828
+    },
+    {
+     "x": 1443,
+     "y": 55,
+     "w": 216,
+     "h": 233,
+     "region": "drawing",
+     "kind": "changed",
+     "pixels": 1779
+    },
+    {
+     "x": 1456,
+     "y": 422,
+     "w": 173,
+     "h": 478,
+     "region": "drawing",
+     "kind": "added",
+     "pixels": 1721
+    },
+    {
+     "x": 712,
+     "y": 770,
+     "w": 320,
+     "h": 91,
+     "region": "drawing",
+     "kind": "changed",
+     "pixels": 666
+    },
+    {
+     "x": 1660,
+     "y": 1423,
+     "w": 115,
+     "h": 79,
+     "region": "drawing",
+     "kind": "added",
+     "pixels": 506
+    },
+    {
+     "x": 2112,
+     "y": 1216,
+     "w": 233,
+     "h": 19,
+     "region": "titleblock",
+     "kind": "added",
+     "pixels": 257
+    },
+    {
+     "x": 730,
+     "y": 1441,
+     "w": 128,
+     "h": 40,
+     "region": "drawing",
+     "kind": "added",
+     "pixels": 241
+    },
+    {
+     "x": 174,
+     "y": 242,
+     "w": 113,
+     "h": 64,
+     "region": "drawing",
+     "kind": "removed",
+     "pixels": 86
+    },
+    {
+     "x": 1143,
+     "y": 1456,
+     "w": 17,
+     "h": 59,
+     "region": "drawing",
+     "kind": "changed",
+     "pixels": 41
+    },
+    {
+     "x": 1902,
+     "y": 1088,
+     "w": 38,
+     "h": 45,
+     "region": "drawing",
+     "kind": "changed",
+     "pixels": 37
+    },
+    {
+     "x": 1539,
+     "y": 1454,
+     "w": 11,
+     "h": 61,
+     "region": "drawing",
+     "kind": "removed",
+     "pixels": 34
+    },
+    {
+     "x": 1494,
+     "y": 1453,
+     "w": 11,
+     "h": 52,
+     "region": "drawing",
+     "kind": "added",
+     "pixels": 28
+    },
+    {
+     "x": 76,
+     "y": 1636,
+     "w": 50,
+     "h": 14,
+     "region": "drawing",
+     "kind": "changed",
+     "pixels": 19
+    },
+    {
+     "x": 1765,
+     "y": 257,
+     "w": 31,
+     "h": 12,
+     "region": "drawing",
+     "kind": "removed",
+     "pixels": 14
+    },
+    {
+     "x": 25,
+     "y": 1570,
+     "w": 16,
+     "h": 47,
+     "region": "margin",
+     "kind": "changed",
+     "pixels": 12
+    }
+   ],
+   "regionCounts": {
+    "drawing": 14,
+    "titleblock": 1,
+    "margin": 1
+   },
+   "ms": 229,
+   "crops": {
+    "old": "/samples/maine-3843/renders/add1-AE101-r1-change-old.png",
+    "new": "/samples/maine-3843/renders/add1-AE101-r1-change-new.png"
+   },
+   "summary": "The concrete sidewalk detail has been revised to include an asphalt sidewalk detail above it, and site plan dimensions and notes regarding the concrete slab have been modified.",
+   "summarySource": "ai",
+   "summaryModel": "gemini-3.5-flash-lite",
+   "summaryError": null,
+   "affectsDrywallOrPaint": "no",
+   "heuristicSummary": "16 changed areas on the drawing (lower left, middle left, upper center, center, lower right), about 1% of the sheet. Open the sheet to see each area."
+  },
+  {
+   "set": "add1",
+   "sheetNumber": "AE501",
+   "against": "base",
+   "revision": "1",
+   "ratio": 0.005802,
+   "drawingRatio": 0.005772,
+   "visiblyChanged": true,
+   "shift": {
+    "dx": 0,
+    "dy": 0
+   },
+   "boxes": [
+    {
+     "x": 1143,
+     "y": 554,
+     "w": 459,
+     "h": 555,
+     "region": "drawing",
+     "kind": "added",
+     "pixels": 7911
+    },
+    {
+     "x": 1635,
+     "y": 1162,
+     "w": 710,
+     "h": 329,
+     "region": "drawing",
+     "kind": "added",
+     "pixels": 1998
+    },
+    {
+     "x": 1137,
+     "y": 1120,
+     "w": 248,
+     "h": 41,
+     "region": "drawing",
+     "kind": "added",
+     "pixels": 414
+    },
+    {
+     "x": 1444,
+     "y": 158,
+     "w": 124,
+     "h": 33,
+     "region": "drawing",
+     "kind": "added",
+     "pixels": 131
+    },
+    {
+     "x": 1401,
+     "y": 1139,
+     "w": 24,
+     "h": 43,
+     "region": "drawing",
+     "kind": "changed",
+     "pixels": 41
+    },
+    {
+     "x": 1896,
+     "y": 391,
+     "w": 174,
+     "h": 140,
+     "region": "drawing",
+     "kind": "changed",
+     "pixels": 37
+    },
+    {
+     "x": 1953,
+     "y": 244,
+     "w": 141,
+     "h": 41,
+     "region": "drawing",
+     "kind": "changed",
+     "pixels": 23
+    },
+    {
+     "x": 25,
+     "y": 1570,
+     "w": 16,
+     "h": 47,
+     "region": "margin",
+     "kind": "changed",
+     "pixels": 15
+    }
+   ],
+   "regionCounts": {
+    "drawing": 7,
+    "margin": 1
+   },
+   "ms": 172,
+   "crops": {
+    "old": "/samples/maine-3843/renders/add1-AE501-r1-change-old.png",
+    "new": "/samples/maine-3843/renders/add1-AE501-r1-change-new.png"
+   },
+   "summary": "Added a North Sidewalk Plan detail, revised callouts on the stair detail and foundation removal detail, added Addendum 01 to the revision block, and updated note text regarding PROSOCO saltguard. This does not affect drywall or paint work.",
+   "summarySource": "ai",
+   "summaryModel": "gemini-3.5-flash-lite",
+   "summaryError": null,
+   "affectsDrywallOrPaint": "no",
+   "heuristicSummary": "8 changed areas on the drawing (center, lower right, lower center, upper center, upper right), about 0.6% of the sheet. Open the sheet to see each area."
+  },
+  {
+   "set": "add2",
+   "sheetNumber": "AD101",
+   "against": "base",
+   "revision": "2",
+   "ratio": 0.002158,
+   "drawingRatio": 0.001854,
+   "visiblyChanged": true,
+   "shift": {
+    "dx": 0,
+    "dy": 0
+   },
+   "boxes": [
+    {
+     "x": 1879,
+     "y": 224,
+     "w": 238,
+     "h": 256,
+     "region": "drawing",
+     "kind": "changed",
+     "pixels": 3124
+    },
+    {
+     "x": 2112,
+     "y": 1207,
+     "w": 233,
+     "h": 28,
+     "region": "titleblock",
+     "kind": "added",
+     "pixels": 542
+    },
+    {
+     "x": 1146,
+     "y": 1390,
+     "w": 84,
+     "h": 53,
+     "region": "drawing",
+     "kind": "added",
+     "pixels": 184
+    },
+    {
+     "x": 1164,
+     "y": 1453,
+     "w": 45,
+     "h": 34,
+     "region": "drawing",
+     "kind": "changed",
+     "pixels": 65
+    },
+    {
+     "x": 1828,
+     "y": 796,
+     "w": 11,
+     "h": 49,
+     "region": "drawing",
+     "kind": "added",
+     "pixels": 17
+    },
+    {
+     "x": 25,
+     "y": 1603,
+     "w": 16,
+     "h": 25,
+     "region": "margin",
+     "kind": "changed",
+     "pixels": 13
+    }
+   ],
+   "regionCounts": {
+    "drawing": 4,
+    "titleblock": 1,
+    "margin": 1
+   },
+   "ms": 184,
+   "crops": {
+    "old": "/samples/maine-3843/renders/add2-AD101-r2-change-old.png",
+    "new": "/samples/maine-3843/renders/add2-AD101-r2-change-new.png"
+   },
+   "summary": "Demolition notes have been revised to add detail 9 for removing an existing card reader and door bell, with corresponding demolition tag callouts added to the floor plans. This change does not affect drywall or paint work.",
+   "summarySource": "ai",
+   "summaryModel": "gemini-3.5-flash-lite",
+   "summaryError": null,
+   "affectsDrywallOrPaint": "no",
+   "heuristicSummary": "6 changed areas on the drawing (upper right, lower right, lower center, middle right, lower left), about 0.2% of the sheet. Open the sheet to see each area."
+  },
+  {
+   "set": "add2",
+   "sheetNumber": "AE101",
+   "against": "add1",
+   "revision": "2",
+   "ratio": 0.003585,
+   "drawingRatio": 0.003419,
+   "visiblyChanged": true,
+   "shift": {
+    "dx": 0,
+    "dy": 0
+   },
+   "boxes": [
+    {
+     "x": 1654,
+     "y": 761,
+     "w": 473,
+     "h": 384,
+     "region": "drawing",
+     "kind": "changed",
+     "pixels": 4500
+    },
+    {
+     "x": 784,
+     "y": 737,
+     "w": 332,
+     "h": 52,
+     "region": "drawing",
+     "kind": "added",
+     "pixels": 1505
+    },
+    {
+     "x": 2112,
+     "y": 1207,
+     "w": 233,
+     "h": 19,
+     "region": "titleblock",
+     "kind": "added",
+     "pixels": 284
+    },
+    {
+     "x": 1119,
+     "y": 1421,
+     "w": 138,
+     "h": 66,
+     "region": "drawing",
+     "kind": "changed",
+     "pixels": 207
+    },
+    {
+     "x": 1488,
+     "y": 1436,
+     "w": 68,
+     "h": 21,
+     "region": "drawing",
+     "kind": "removed",
+     "pixels": 41
+    },
+    {
+     "x": 25,
+     "y": 1570,
+     "w": 16,
+     "h": 58,
+     "region": "margin",
+     "kind": "changed",
+     "pixels": 18
+    }
+   ],
+   "regionCounts": {
+    "drawing": 4,
+    "titleblock": 1,
+    "margin": 1
+   },
+   "ms": 180,
+   "crops": {
+    "old": "/samples/maine-3843/renders/add2-AE101-r2-change-old.png",
+    "new": "/samples/maine-3843/renders/add2-AE101-r2-change-new.png"
+   },
+   "summary": "The canopy elevation and framing detail were updated with new notes regarding brick bands, blocking, and a card reader installation. These changes involve exterior brick and security hardware, so they do not affect drywall or paint work.",
+   "summarySource": "ai",
+   "summaryModel": "gemini-3.5-flash-lite",
+   "summaryError": null,
+   "affectsDrywallOrPaint": "no",
+   "heuristicSummary": "6 changed areas on the drawing (middle right, center, lower right, lower center, lower left), about 0.4% of the sheet. Open the sheet to see each area."
+  },
+  {
+   "set": "add2",
+   "sheetNumber": "AE501",
+   "against": "add1",
+   "revision": "2",
+   "ratio": 0.009672,
+   "drawingRatio": 0.009505,
+   "visiblyChanged": true,
+   "shift": {
+    "dx": 0,
+    "dy": 0
+   },
+   "boxes": [
+    {
+     "x": 1089,
+     "y": 55,
+     "w": 780,
+     "h": 446,
+     "region": "drawing",
+     "kind": "changed",
+     "pixels": 17382
+    },
+    {
+     "x": 2112,
+     "y": 1207,
+     "w": 233,
+     "h": 19,
+     "region": "titleblock",
+     "kind": "added",
+     "pixels": 284
+    },
+    {
+     "x": 25,
+     "y": 1570,
+     "w": 16,
+     "h": 58,
+     "region": "margin",
+     "kind": "changed",
+     "pixels": 22
+    }
+   ],
+   "regionCounts": {
+    "drawing": 1,
+    "titleblock": 1,
+    "margin": 1
+   },
+   "ms": 191,
+   "crops": {
+    "old": "/samples/maine-3843/renders/add2-AE501-r2-change-old.png",
+    "new": "/samples/maine-3843/renders/add2-AE501-r2-change-new.png"
+   },
+   "summary": "The stair detail now includes handrails, riser dimensions, detail callouts, and relocated notes.",
+   "summarySource": "ai",
+   "summaryModel": "gemini-3.5-flash-lite",
+   "summaryError": null,
+   "affectsDrywallOrPaint": "no",
+   "heuristicSummary": "3 changed areas on the drawing (upper center, lower right, lower left), about 1.0% of the sheet. Open the sheet to see each area."
+  }
+ ],
+ "takeoff": [
+  {
+   "sheetNumber": "AD101",
+   "source": "ai",
+   "model": "gemini-3.5-flash",
+   "error": null,
+   "ms": 5,
+   "counts": {},
+   "suggestions": [
+    {
+     "item": "Patch gypsum board walls where partitions or miscellaneous items are removed",
+     "unit": "SF",
+     "qty": null,
+     "basis": "Gypsum board, framing and partition notes: 9. PATCH ALL FLOORS, WALLS, BASE AND CEILINGS WHERE PARTITIONS OR MISCELLANEOUS ITEMS ARE REMOVED.",
+     "confidence": "high"
+    },
+    {
+     "item": "Patch existing gypsum board ceilings where partitions or items are removed",
+     "unit": "SF",
+     "qty": null,
+     "basis": "Ceiling and soffit notes: 9. PATCH ALL FLOORS, WALLS, BASE AND CEILINGS WHERE PARTITIONS OR MISCELLANEOUS ITEMS ARE REMOVED.",
+     "confidence": "high"
+    },
+    {
+     "item": "Prepare rough opening for wall infill and patching",
+     "unit": "SF",
+     "qty": null,
+     "basis": "Patch, repair and infill notes: PREPARE ROUGH OPENING FOR INFILL.",
+     "confidence": "medium"
+    },
+    {
+     "item": "Reinstall wall blocking/shims as required",
+     "unit": "LF",
+     "qty": null,
+     "basis": "Gypsum board, framing and partition notes: 1 REINSTALL BLOCKING/SHIMS AS",
+     "confidence": "medium"
+    },
+    {
+     "item": "Repair damaged existing wall and ceiling construction scheduled to remain",
+     "unit": "SF",
+     "qty": null,
+     "basis": "Patch, repair and infill notes: 5. GC SHALL PROTECT, REPLACE OR REPAIR ANY EXISTING CONSTRUCTION SCHEDULED TO REMAIN WHICH IS DAMAGED DURING REMOVALS",
+     "confidence": "low"
+    }
+   ]
+  },
+  {
+   "sheetNumber": "AE101",
+   "source": "ai",
+   "model": "gemini-3.5-flash",
+   "error": null,
+   "ms": 9,
+   "counts": {
+    "doorScheduleRows": 6,
+    "doorsPainted": 4,
+    "framesPainted": 6,
+    "framesPainted_ALUM": 2,
+    "doorsPainted_HM": 4,
+    "framesPainted_HM": 4,
+    "doorTags": 6,
+    "rooms": 2
+   },
+   "suggestions": [
+    {
+     "item": "Paint HM doors 202-205, both faces",
+     "unit": "EA",
+     "qty": 4,
+     "basis": "Door schedule: 4 HM doors noted HM PT (202, 203, 204, 205)",
+     "confidence": "high"
+    },
+    {
+     "item": "Paint HM frames for doors 202-205",
+     "unit": "EA",
+     "qty": 4,
+     "basis": "Door schedule: 4 HM frames noted HM PT WHITE HL (202-205)",
+     "confidence": "high"
+    },
+    {
+     "item": "Paint aluminum door frames 200 and 201",
+     "unit": "EA",
+     "qty": 2,
+     "basis": "Door schedule: ALUM frame painted PT WHITE HL for doors 200 and 201",
+     "confidence": "high"
+    },
+    {
+     "item": "Wall paint for Vestibule 100 and Storage 101",
+     "unit": "SF",
+     "qty": null,
+     "basis": "Rooms 100 VESTIBULE and 101 STORAGE listed on First Floor Plan",
+     "confidence": "medium"
+    },
+    {
+     "item": "In-wall and in-ceiling wood blocking/bracing for equipment and millwork",
+     "unit": "LF",
+     "qty": null,
+     "basis": "Gypsum board note 4: G.C. TO PROVIDE & INSTALL ALL IN-WALL OR IN-CEILING BLOCKING / BRACING AS REQUIRED",
+     "confidence": "medium"
+    },
+    {
+     "item": "Paint new exterior downspouts",
+     "unit": "LF",
+     "qty": null,
+     "basis": "Paint note: NEW PAINTED DOWNSPOUTS",
+     "confidence": "high"
+    },
+    {
+     "item": "Patch and infill existing drywall partitions to match existing",
+     "unit": "SF",
+     "qty": null,
+     "basis": "Patch note: INFILL TO MATCH EXISTING",
+     "confidence": "medium"
+    }
+   ]
+  },
+  {
+   "sheetNumber": "AE501",
+   "source": "ai",
+   "model": "gemini-3.5-flash-lite",
+   "error": null,
+   "ms": 6,
+   "counts": {},
+   "suggestions": [
+    {
+     "item": "Paint 1 1/2 inch diameter steel post and balusters",
+     "unit": "EA",
+     "qty": null,
+     "basis": "Paint and finish notes: 1 1/2 inch diameter steel post and balusters pt to match existing",
+     "confidence": "medium"
+    }
+   ]
+  }
+ ],
+ "accuracy": {
+  "sheetNumbers": "11/11 (100%)",
+  "titles": "11/11 (100%)",
+  "revisions": "11/11 (100%)",
+  "relevance": "11/11 (100%)",
+  "relevanceHeuristicOnly": "11/11 (100%)",
+  "narrativeVsDrawing": "51/51 (100%)",
+  "addenda": {
+   "add1": {
+    "heuristic": true,
+    "ai": true,
+    "quotesVerbatim": "2/2 (100%)",
+    "note": ""
+   },
+   "add2": {
+    "heuristic": true,
+    "ai": true,
+    "quotesVerbatim": "3/3 (100%)",
+    "note": ""
+   },
+   "add3": {
+    "heuristic": true,
+    "ai": true,
+    "quotesVerbatim": "n/a",
+    "note": "bid date move Aug 6 -> Aug 13 reported"
+   }
+  },
+  "revisedSheetsVisiblyChanged": "5/5 (100%)",
+  "misses": [],
+  "coverSheetIndex": {
+   "GI001": "COVER SHEET",
+   "GI002": "SYMBOLS AND ABBREVIATIONS",
+   "GI003": "CODE REVIEW NOTES",
+   "AD101": "FIRST FLOOR REMOVALS PLAN",
+   "AE101": "FIRST FLOOR PLAN & DETAILS",
+   "AE501": "REMOVAL AND CONSTRUCTION DETAILS",
+   "G5": "FRAMES TO REMAIN",
+   "H1": "FIRST FLOOR PLAN",
+   "A8": "BUILDING ELEVATION",
+   "A15": "TYPICAL CANOPY SECTION",
+   "E15": "TYPICAL CANOPY ELEVATION",
+   "L15": "TYPICAL CANOPY REFLECTED CEILING PLAN",
+   "A5": "E1 - EXISTING WALL TYPE",
+   "D8": "TYPICAL FROST-PROTECTED ENTRY SLAB",
+   "A1": "C.I.P. CONCRETE SIDEWALK DETAIL",
+   "M1": "STAIR DEMOLITION DETAIL",
+   "M10": "STAIR DETAIL",
+   "G10": "FOUNDATION REMOVAL DETAIL",
+   "G15": "SLAB TO FOOTING DETAIL",
+   "G1": "STOREFRONT SILL AND ENTRY SLAB REMOVAL DETAIL",
+   "A10": "RAILING BASE DETAIL"
+  }
+ },
+ "totalMs": 74107
+}

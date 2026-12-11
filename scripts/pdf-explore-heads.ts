@@ -7,7 +7,7 @@ async function main() {
     const page = await doc.getPage(i);
     const vp = page.getViewport({ scale: 1 });
     const tc = await page.getTextContent();
-    const rows = (tc.items as any[]).filter((it) => "str" in it && it.str.trim()).map((it) => {
+    const rows = (tc.items as unknown as { str: string; transform: number[]; width: number }[]).filter((it) => "str" in it && it.str.trim()).map((it) => {
       const m = pdfjs.Util.transform(vp.transform, it.transform);
       return { y: m[5], x: m[4], s: it.str };
     }).sort((a, b) => a.y - b.y || a.x - b.x);

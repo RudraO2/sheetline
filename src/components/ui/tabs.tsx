@@ -27,7 +27,7 @@ export function Tabs<K extends string>({
     onChange(items[next].key);
   }
   return (
-    <div role="tablist" className={cn("flex gap-1 overflow-x-auto border-b border-line", className)}>
+    <div role="tablist" className={cn("flex gap-1 overflow-x-auto overflow-y-hidden border-b border-line", className)}>
       {items.map((t, i) => {
         const active = t.key === value;
         return (

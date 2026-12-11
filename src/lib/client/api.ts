@@ -176,7 +176,61 @@ export const getClock = async () => noted(normalizeClock(await call("GET", "/api
 
 export const closeMonth = async () => noted(normalizeClock(await call("POST", "/api/demo/clock", { action: "close_month" })));
 
-export const resetSandbox = () => call<Json>("POST", "/api/demo/reset", {});
+export const resetSandbox = () =>
+  call<{ workspace: WorkspaceView; clock: DemoClock["clock"]; clockNow: string | null; oldClockDeleted: boolean }>("POST", "/api/demo/reset", {});
+
+/** GET /api/demo/clock as the Stripe route sends it (src/lib/stripe/demo.ts ClockStatus). */
+export type DemoClock = {
+  clock: { id: string; name: string | null; status: string; frozenTime: string | null; deletesAfter: string | null } | null;
+  period: { start: string | null; end: string | null } | null;
+  clockNow: string | null;
+  subscription: { id: string; status: string } | null;
+  lastInvoice: {
+    id: string;
+    number: string | null;
+    status: string | null;
+    totalCents: number | null;
+    amountPaidCents: number | null;
+    periodEnd: string | null;
+    hostedUrl: string | null;
+  } | null;
+  canCloseMonth: boolean;
+  reason: string | null;
+};
+
+export type InvoiceSummary = {
+  id: string;
+  number: string | null;
+  status: string;
+  billingReason: string | null;
+  periodStart: string | null;
+  periodEnd: string | null;
+  subtotalCents: number;
+  creditsAppliedCents: number;
+  totalCents: number;
+  amountPaidCents: number;
+  amountDueCents: number;
+  hostedUrl: string | null;
+  pdfUrl: string | null;
+  finalizedAt: string | null;
+  paidAt: string | null;
+  lines: { description: string | null; meter: Meter | null; quantity: number | null; amountCents: number; creditsCents: number }[];
+};
+
+export type CloseMonthResult = DemoClock & {
+  closedPeriod: { start: string | null; end: string | null };
+  invoice: InvoiceSummary | null;
+  trust: { tier: "prepaid" | "trusted"; paidInvoices: number; thresholdCapCents: number | null };
+  steps: { step: string; atSeconds: number; detail?: string }[];
+  warnings: string[];
+  seconds: number;
+  finished: boolean;
+};
+
+export const getDemoClock = () => call<DemoClock>("GET", "/api/demo/clock");
+
+/** Moves the test clock past the period end; Stripe invoices the month and charges the card. Takes 1-2 minutes. */
+export const closeMonthNow = () => call<CloseMonthResult>("POST", "/api/demo/clock", { action: "close_month" });
 
 // ---------- Jobs, sets, sheets ----------
 
@@ -245,7 +299,7 @@ export const getDeskQueue = (scope?: "mine" | "all") =>
 
 /** GET /api/sheets/[id]: everything the takeoff workspace needs for one sheet. */
 export type DeskSheetDetail = {
-  sheet: DeskSheetView & { supersedesSheetId?: string | null; addendumNumber?: number | null };
+  sheet: DeskSheetView & { supersedesSheetId?: string | null; addendumNumber?: number | null; revisionDate?: string | null; submittedAt?: string | null };
   assist: TakeoffSuggestion[] | null;
   scaleText: string | null;
   page: { width: number; height: number } | null; // PDF points
@@ -259,8 +313,18 @@ export const getDeskSheet = (sheetId: string) => call<DeskSheetDetail>("GET", `/
 /** Estimator opens a sheet: queued → in progress. Idempotent. */
 export const startSheet = (sheetId: string) => call<{ sheet: DeskSheetView }>("POST", `/api/sheets/${sheetId}/start`, {});
 
-export const aiAssist = (sheetId: string) =>
-  call<{ suggestions: TakeoffSuggestion[] }>("POST", "/api/ai/assist", { sheetId });
+export type AssistResponse = {
+  suggestions: TakeoffSuggestion[];
+  /** "ai": the model checked the lines; "heuristic": the model was not available, lines come from the text layer only. */
+  source?: "ai" | "heuristic";
+  model?: string | null;
+  cached?: boolean;
+  error?: string | null;
+};
+
+/** Takeoff suggestions for a sheet. `refresh` asks the model again instead of returning the cached answer. */
+export const aiAssist = (sheetId: string, refresh = false) =>
+  call<AssistResponse>("POST", "/api/ai/assist", refresh ? { sheetId, refresh: true } : { sheetId });
 
 export type DeliveryUsage = {
   meter: Meter | string;

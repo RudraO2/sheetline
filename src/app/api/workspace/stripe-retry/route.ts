@@ -3,6 +3,10 @@
 import { fail, ok, route, sessionWorkspace } from "@/lib/domain/http";
 import { setupStripe, toWorkspaceView } from "@/lib/db/workspaces";
 
+// Calls Stripe or the AI. Node.js runtime is the default; no `runtime` export, because Cache Components (next.config)
+// does not allow one, not even "nodejs" (node_modules/next/dist/docs/.../route-segment-config/runtime.md).
+export const maxDuration = 120;
+
 export const POST = route(async () => {
   const ws = await sessionWorkspace();
   if (ws.stripe_customer_id) return ok({ workspace: toWorkspaceView(ws), alreadySetUp: true });

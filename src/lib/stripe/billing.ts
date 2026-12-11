@@ -6,7 +6,9 @@ import type Stripe from "stripe";
 import type { BillingView } from "../types";
 import { METER_LABELS } from "../domain/pricing";
 import { stripe, stripeErrorMessage } from "./client";
-import { catalog, METERS, meterForPrice } from "./catalog";
+import { METERS, meterForPrice } from "./catalog";
+import { archiveAlert, createAlert } from "./alerts";
+import { BILLING_TTL_MS, billingCache, invalidateBilling, lastEventPull } from "./cache";
 import {
   availableAfterUsage,
   clockNowSec,
@@ -36,34 +38,35 @@ export type InvoiceView = BillingView["invoices"][number] & {
 
 export type BillingViewFull = BillingView & {
   invoices: InvoiceView[];
+  /** credits.availableCents = stripeAvailableCents - accruedCents (Stripe only draws credits down when the month is invoiced). */
+  credits: BillingView["credits"] & { stripeAvailableCents: number; accruedCents: number };
   subscription: { id: string; status: string } | null;
   customerId: string | null;
   testClockId: string | null;
+  /** Sandbox time of this customer's test clock (ISO), same as period.clockTime. The UI's countdowns read it. */
+  clockNow: string | null;
   stripeAvailableCents: number;
   accruedCents: number;
+  trust: { tier: BillingView["tier"]; paidInvoices: number; capCents: number | null; rule: string };
   budgetMeter: "sheets_taken_off";
   warnings: string[];
 };
 
+export const TRUST_RULE =
+  "Trusted after the first monthly invoice paid with real money: a card charge, or prepaid sheet credits bought in a pack. Free trial credits do not count.";
+
 // ---------- small in-memory cache: several components ask for /api/billing at once ----------
 
-const TTL_MS = 4000;
-const cache = new Map<string, { at: number; promise: Promise<BillingViewFull> }>();
-const lastEventPull = new Map<string, number>();
-
-export function invalidateBilling(workspaceId: string): void {
-  cache.delete(workspaceId);
-  lastEventPull.delete(workspaceId);
-}
+export { invalidateBilling };
 
 export function getBillingView(ws: WorkspaceRow, opts: { fresh?: boolean } = {}): Promise<BillingViewFull> {
-  const hit = cache.get(ws.id);
-  if (!opts.fresh && hit && Date.now() - hit.at < TTL_MS) return hit.promise;
+  const hit = billingCache.get(ws.id);
+  if (!opts.fresh && hit && Date.now() - hit.at < BILLING_TTL_MS) return hit.promise as Promise<BillingViewFull>;
   const promise = buildBillingView(ws).catch((err) => {
-    cache.delete(ws.id);
+    billingCache.delete(ws.id);
     throw err;
   });
-  cache.set(ws.id, { at: Date.now(), promise });
+  billingCache.set(ws.id, { at: Date.now(), promise });
   return promise;
 }
 
@@ -90,7 +93,11 @@ function previewLineText(l: Stripe.InvoiceLineItem): string {
   return l.description ?? "Line";
 }
 
-export function invoiceTitle(inv: Pick<Stripe.Invoice, "billing_reason" | "period_end">): string {
+export function invoiceTitle(inv: Pick<Stripe.Invoice, "billing_reason" | "period_end"> & { metadata?: Stripe.Metadata | null }): string {
+  if (inv.metadata?.kind === "pack") {
+    const packs = Number(inv.metadata.packs ?? "1") || 1;
+    return packs > 1 ? `Receipt: ${packs} x 50-sheet packs of prepaid sheet credits` : "Receipt: 50-sheet pack of prepaid sheet credits";
+  }
   if (inv.billing_reason === "subscription_threshold") return "Spending cap reached: charged early";
   if (inv.billing_reason === "subscription_cycle") {
     const d = new Date(inv.period_end * 1000);
@@ -142,6 +149,7 @@ async function buildBillingView(ws: WorkspaceRow): Promise<BillingViewFull> {
     thresholdCapCents: ws.threshold_cap_cents,
     customerId: cust,
     testClockId: ws.stripe_test_clock_id,
+    trust: { tier: ws.tier, paidInvoices: ws.paid_invoices, capCents: ws.threshold_cap_cents, rule: TRUST_RULE },
     budgetMeter: "sheets_taken_off" as const,
   };
   if (!cust) {
@@ -149,9 +157,10 @@ async function buildBillingView(ws: WorkspaceRow): Promise<BillingViewFull> {
     return {
       ...base,
       period: { start: null, end: null, clockTime: null },
+      clockNow: null,
       usage: METERS.map((m) => ({ meter: m, label: METER_LABELS[m], quantity: 0 })),
       stripeUsage: null,
-      credits: { availableCents: 0, ledgerCents: 0, grants: [] },
+      credits: { availableCents: 0, ledgerCents: 0, grants: [], stripeAvailableCents: 0, accruedCents: 0 },
       preview: null,
       invoices: [],
       budget: { sheets: ws.budget_sheets, alertId: ws.stripe_alert_id, usedSheets: 0, triggered: false },
@@ -219,12 +228,19 @@ async function buildBillingView(ws: WorkspaceRow): Promise<BillingViewFull> {
 
   return {
     ...base,
+    // Copying invoices above can move the trust tier (reconcileTrust updates ws in place), so read it again here.
+    tier: ws.tier,
+    thresholdCapCents: ws.threshold_cap_cents,
+    trust: { tier: ws.tier, paidInvoices: ws.paid_invoices, capCents: ws.threshold_cap_cents, rule: TRUST_RULE },
     period: { start: iso(period?.start), end: iso(period?.end), clockTime: iso(clockSec) },
+    clockNow: iso(clockSec),
     usage: METERS.map((m) => ({ meter: m, label: METER_LABELS[m], quantity: ledger[m] })),
     stripeUsage: stripeTotals ? METERS.map((m) => ({ meter: m, quantity: stripeTotals[m] })) : null,
     credits: {
       availableCents: available?.availableCents ?? 0,
       ledgerCents: available?.ledgerCents ?? 0,
+      stripeAvailableCents: available?.stripeAvailableCents ?? 0,
+      accruedCents: available?.accruedCents ?? 0,
       grants: grants
         .filter((g) => !g.voided_at)
         .sort((a, b) => b.created - a.created)
@@ -266,39 +282,9 @@ async function buildBillingView(ws: WorkspaceRow): Promise<BillingViewFull> {
 
 export type BudgetResult = { sheets: number | null; alertId: string | null; reason: string | null };
 
-function alertTitle(ws: WorkspaceRow, sheets: number): string {
-  return `Sheetline budget: ${sheets} sheets taken off this month (${ws.company_name})`.slice(0, 100);
-}
-
-async function archiveAlert(alertId: string | null): Promise<void> {
-  if (!alertId) return;
-  await stripe()
-    .billing.alerts.archive(alertId)
-    .catch((err) => console.warn("[stripe] alert archive failed", alertId, stripeErrorMessage(err)));
-}
-
-async function createAlert(ws: WorkspaceRow, sheets: number): Promise<{ id: string | null; reason: string | null }> {
-  if (!ws.stripe_customer_id) return { id: null, reason: "Billing is not set up yet, so only the in-app check runs." };
-  try {
-    const alert = await stripe().billing.alerts.create({
-      alert_type: "usage_threshold",
-      title: alertTitle(ws, sheets),
-      usage_threshold: {
-        gte: sheets,
-        meter: catalog.meters.sheets_taken_off,
-        recurrence: "one_time",
-        filters: [{ type: "customer", customer: ws.stripe_customer_id }],
-      },
-    });
-    return { id: alert.id, reason: null };
-  } catch (err) {
-    return { id: null, reason: `Stripe did not create the usage alert (${stripeErrorMessage(err)}). The budget is still checked in the app.` };
-  }
-}
-
 /**
  * Stores the monthly sheet budget and creates a Stripe usage alert on the sheets_taken_off meter for this customer
- * (verified 11 Dec: alerts work for test-clock customers, before and after the clock moves). 0 or null clears the budget.
+ * (verified 11 Dec: alerts fire for test-clock customers too, before and after the clock moves). 0 or null clears it.
  */
 export async function setBudget(ws: WorkspaceRow, sheets: number | null): Promise<BudgetResult> {
   await archiveAlert(ws.stripe_alert_id);
@@ -313,14 +299,4 @@ export async function setBudget(ws: WorkspaceRow, sheets: number | null): Promis
   return { sheets, alertId: created.id, reason: created.reason };
 }
 
-/**
- * Stripe usage alerts fire once ("one_time" is the only recurrence), so after a month closes the alert is replaced
- * with a fresh one for the new month.
- */
-export async function renewBudgetAlert(ws: WorkspaceRow): Promise<string | null> {
-  if (!ws.budget_sheets) return null;
-  await archiveAlert(ws.stripe_alert_id);
-  const created = await createAlert(ws, ws.budget_sheets);
-  await updateWorkspace(ws.id, { stripe_alert_id: created.id });
-  return created.id;
-}
+export { renewBudgetAlert } from "./alerts";

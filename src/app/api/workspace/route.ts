@@ -7,6 +7,10 @@ import { addressSchema } from "@/lib/domain/schemas";
 import { toWorkspaceView, updateProfile } from "@/lib/db/workspaces";
 import { clockNow } from "@/lib/db/deps";
 
+// Calls Stripe or the AI. Node.js runtime is the default; no `runtime` export, because Cache Components (next.config)
+// does not allow one, not even "nodejs" (node_modules/next/dist/docs/.../route-segment-config/runtime.md).
+export const maxDuration = 120;
+
 export const GET = route(async () => {
   const ws = await sessionWorkspace();
   const now = ws.stripe_test_clock_id ? await clockNow(ws) : new Date();

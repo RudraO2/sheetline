@@ -10,7 +10,7 @@ async function main() {
   const pages = await extractPagesTextNode(doc);
   const index = parseDrawingIndex(pages);
   const an = analyzeSet(pages);
-  let numOk = 0, titleOk = 0, inIndex = 0, drawings = 0;
+  let numOk = 0, titleOk = 0, drawings = 0;
   const found = new Set<string>();
   for (const a of an) {
     if (a.isNarrative) { console.log(`p${a.pageIndex} NARRATIVE (${a.narrativeKind})`); continue; }
@@ -18,7 +18,7 @@ async function main() {
     const sn = a.sheetNumber?.value ?? null;
     if (sn) found.add(sheetKey(sn));
     const idxTitle = sn ? index.get(sheetKey(sn)) : undefined;
-    if (idxTitle !== undefined) { inIndex++; numOk++; }
+    if (idxTitle !== undefined) numOk++;
     const tOk = idxTitle !== undefined && (norm(a.title).includes(norm(idxTitle)) || norm(idxTitle).includes(norm(a.title)));
     if (tOk) titleOk++;
     if (!tOk) console.log(`p${a.pageIndex} ${sn ?? "??"} title="${a.title}" index="${idxTitle ?? "(not in index)"}" rev=${a.revision.revision} ${a.revision.date ?? ""} scale=${a.scales.mainScale ?? a.scales.titleBlockScale} disc=${a.discipline} rel=${a.relevant} tb=${a.titleBlock.layout} conf=${a.sheetNumber?.confidence}`);

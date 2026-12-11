@@ -39,7 +39,26 @@ function alignPages(pagesText: PageText[], pageCount: number): PageText[] {
   return out;
 }
 
-async function cachedFor(hash: string, kind: "base" | "addendum") {
+/** Bump when the AI prompts change, so answers cached for the old prompts are not reused. */
+const AI_CACHE_VERSION = 1;
+
+type AiCacheHit = { entries: SheetIndexEntry[] | null; narrative: AddendumParse | null };
+
+/**
+ * AI answers for this text layer: the ai_cache table first (kept apart from workspaces, so a demo reset or a deleted
+ * workspace does not lose it and every visitor who uses the sample gets the same index), then older plan sets.
+ */
+async function cachedFor(hash: string, kind: "base" | "addendum"): Promise<AiCacheHit | null> {
+  const { data: hit } = await db()
+    .from("ai_cache")
+    .select("entries, narrative")
+    .eq("text_hash", hash)
+    .eq("kind", kind)
+    .eq("version", AI_CACHE_VERSION)
+    .maybeSingle();
+  if (hit && (hit.entries || hit.narrative)) {
+    return { entries: (hit.entries as SheetIndexEntry[] | null) ?? null, narrative: (hit.narrative as AddendumParse | null) ?? null };
+  }
   const { data } = await db()
     .from("plan_sets")
     .select("ai_index, narrative")
@@ -50,7 +69,18 @@ async function cachedFor(hash: string, kind: "base" | "addendum") {
     .order("created_at", { ascending: false })
     .limit(1);
   const row = data?.[0] as Pick<PlanSetRow, "ai_index" | "narrative"> | undefined;
-  return row?.ai_index ? row : null;
+  if (!row?.ai_index?.entries?.length) return null;
+  // Only an AI reading of the narrative counts as cached; a fallback reading is redone.
+  return { entries: row.ai_index.entries, narrative: row.ai_index.narrativeSource === "ai" ? row.narrative : null };
+}
+
+/** Keeps the AI's answers for the next upload of the same PDF, in any workspace. Best effort. */
+async function saveAiCache(hash: string, kind: "base" | "addendum", patch: { entries?: SheetIndexEntry[]; narrative?: AddendumParse }) {
+  if (!patch.entries && !patch.narrative) return;
+  const { error } = await db()
+    .from("ai_cache")
+    .upsert({ text_hash: hash, kind, version: AI_CACHE_VERSION, ...patch }, { onConflict: "text_hash,kind,version" });
+  if (error) console.warn("[data] ai_cache save failed:", error.message);
 }
 
 /**
@@ -70,18 +100,19 @@ function heuristicIndex(pages: PageText[], kind: "base" | "addendum"): { entries
 
 async function buildIndex(pages: PageText[], kind: "base" | "addendum", hash: string, deps: Deps) {
   const cached = await cachedFor(hash, kind);
-  if (cached?.ai_index?.entries?.length === pages.length) {
-    return { entries: cached.ai_index.entries, source: "cache" as const, error: null, cachedNarrative: cached.narrative };
+  const cachedNarrative = cached?.narrative ?? null;
+  if (cached?.entries?.length === pages.length) {
+    return { entries: cached.entries, source: "cache" as const, error: null, cachedNarrative };
   }
   const fallback = heuristicIndex(pages, kind);
   try {
     const entries = await withTimeout(deps.ai.aiSheetIndex(pages, { setKind: kind }), INDEX_TIMEOUT_MS, "AI sheet index");
     if (!Array.isArray(entries) || !entries.length) throw new Error("AI sheet index returned no entries");
-    return { entries: normalizeIndex(entries, pages, fallback.entries), source: "ai" as const, error: null, cachedNarrative: null };
+    return { entries: normalizeIndex(entries, pages, fallback.entries), source: "ai" as const, error: null, cachedNarrative };
   } catch (err) {
     const error = `${errorText(err)} (used ${fallback.method})`;
     console.warn("[data] aiSheetIndex failed:", error);
-    return { entries: fallback.entries, source: "fallback" as const, error, cachedNarrative: null };
+    return { entries: fallback.entries, source: "fallback" as const, error, cachedNarrative };
   }
 }
 
@@ -240,12 +271,23 @@ export async function registerSet(ws: WorkspaceRow, job: JobRow, input: Register
 
     const rows =
       input.kind === "base" ? baseRows(job, set, pages, idx.entries) : await addendumRows(job, set, pages, idx.entries, narrative!, narrativeSource !== "fallback");
-    if (rows.length) {
-      for (let i = 0; i < rows.length; i += 100) {
-        const { error } = await db().from("sheets").insert(rows.slice(i, i + 100));
-        if (error) throw new Error(`sheet insert failed: ${error.message}`);
-      }
+    // Each row carries its page text, so insert in batches of at most 100 rows or about 2 MB of JSON.
+    let batch: SheetInsert[] = [];
+    let batchBytes = 0;
+    const flush = async () => {
+      if (!batch.length) return;
+      const { error } = await db().from("sheets").insert(batch);
+      if (error) throw new Error(`sheet insert failed: ${error.message}`);
+      batch = [];
+      batchBytes = 0;
+    };
+    for (const row of rows) {
+      const bytes = JSON.stringify(row.page_text).length + 1000;
+      if (batch.length && (batch.length >= 100 || batchBytes + bytes > 2_000_000)) await flush();
+      batch.push(row);
+      batchBytes += bytes;
     }
+    await flush();
 
     const aiIndex: CachedIndex = {
       source: idx.source,
@@ -259,6 +301,10 @@ export async function registerSet(ws: WorkspaceRow, job: JobRow, input: Register
       .update({ ai_index: aiIndex, narrative, status: "ready", error: idx.error || narrativeError ? [idx.error, narrativeError].filter(Boolean).join(" | ").slice(0, 900) : null })
       .eq("id", set.id);
     if (upErr) throw new Error(`plan set update failed: ${upErr.message}`);
+    await saveAiCache(hash, input.kind, {
+      ...(idx.source === "ai" ? { entries: idx.entries } : {}),
+      ...(narrativeSource === "ai" && narrative ? { narrative } : {}),
+    });
 
     const fresh = await refreshJobStatus(job.id);
     const detail = await buildJobDetail(fresh);

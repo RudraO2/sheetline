@@ -60,6 +60,34 @@ export async function updateWorkspace(id: string, patch: WorkspacePatch): Promis
   if (error) throw new Error(`Could not update workspace: ${error.message}`);
 }
 
+/** Event-feed row types we write ourselves (not Stripe events). They never come from Stripe, so ids start with "sl_". */
+export const TRIAL_GRANTED_TYPE = "sheetline.trial_granted";
+export const TRIAL_REFUSED_TYPE = "sheetline.trial_refused";
+export const BUDGET_RENEWED_TYPE = "sheetline.budget_renewed";
+
+/**
+ * Trial ledger: another workspace whose trial was granted with this card fingerprint. With a visitor id, only workspaces
+ * opened in the same browser count (sandbox scope, see docs/stripe.md "Trial once per card"). Rows live in stripe_events
+ * (type sheetline.trial_granted, payload { fingerprint, visitor_id }) and are removed with the workspace's activity on reset.
+ */
+export async function trialLedgerHit(
+  workspaceId: string,
+  fingerprint: string,
+  visitorId: string | null,
+): Promise<{ workspaceId: string | null } | null> {
+  let q = db()
+    .from("stripe_events")
+    .select("workspace_id")
+    .eq("type", TRIAL_GRANTED_TYPE)
+    .eq("payload->>fingerprint", fingerprint)
+    .neq("workspace_id", workspaceId);
+  if (visitorId) q = q.eq("payload->>visitor_id", visitorId);
+  const { data, error } = await q.limit(1);
+  if (error) throw new Error(`Could not check the trial ledger: ${error.message}`);
+  const row = ((data as { workspace_id: string | null }[] | null) ?? [])[0];
+  return row ? { workspaceId: row.workspace_id } : null;
+}
+
 /** Other workspaces that already received the trial with this card fingerprint. */
 export async function otherTrialWithFingerprint(workspaceId: string, fingerprint: string): Promise<{ id: string; company_name: string } | null> {
   const { data, error } = await db()
@@ -167,13 +195,18 @@ const INVOICE_STATUS_RANK: Record<string, number> = { draft: 0, open: 1, uncolle
  * Returns true when the row changed.
  */
 export async function upsertInvoiceRow(row: Omit<InvoiceRow, "created_at" | "updated_at">): Promise<boolean> {
-  const current = await db().from("invoices").select("status, amount_paid, total").eq("id", row.id).maybeSingle();
+  const current = await db().from("invoices").select("status, amount_paid, total, lines").eq("id", row.id).maybeSingle();
   if (current.error) throw new Error(`Could not read invoice: ${current.error.message}`);
-  const cur = current.data as { status: string | null; amount_paid: number | null; total: number | null } | null;
+  const cur = current.data as { status: string | null; amount_paid: number | null; total: number | null; lines: unknown } | null;
   if (cur) {
     const curRank = INVOICE_STATUS_RANK[cur.status ?? "draft"] ?? 0;
     const newRank = INVOICE_STATUS_RANK[row.status ?? "draft"] ?? 0;
     if (newRank < curRank) return false;
+    // Keep the trust bookkeeping (paid/promotional credit split) that sync.trustInvoiceCount stored on the row.
+    const kept = (cur.lines && typeof cur.lines === "object" ? cur.lines : {}) as Record<string, unknown>;
+    if (row.lines && typeof row.lines === "object" && kept.paid_credits_cents !== undefined && cur.status === row.status) {
+      row = { ...row, lines: { ...(row.lines as Record<string, unknown>), paid_credits_cents: kept.paid_credits_cents, promo_credits_cents: kept.promo_credits_cents } };
+    }
     const { error } = await db()
       .from("invoices")
       .update({
@@ -210,17 +243,24 @@ export async function invoicesForWorkspace(workspaceId: string): Promise<Invoice
   return (data as InvoiceRow[] | null) ?? [];
 }
 
-/** Paid subscription invoices with money collected: the trust signal. */
-export async function countPaidSubscriptionInvoices(workspaceId: string): Promise<number> {
-  const { count, error } = await db()
+/** Paid subscription invoices (monthly or spending-cap invoices) as stored, oldest first. */
+export async function paidSubscriptionInvoiceRows(workspaceId: string): Promise<InvoiceRow[]> {
+  const { data, error } = await db()
     .from("invoices")
-    .select("id", { count: "exact", head: true })
+    .select("*")
     .eq("workspace_id", workspaceId)
     .eq("status", "paid")
-    .gt("amount_paid", 0)
-    .like("billing_reason", "subscription%");
-  if (error) throw new Error(`Could not count paid invoices: ${error.message}`);
-  return count ?? 0;
+    .like("billing_reason", "subscription%")
+    .order("period_end", { ascending: true, nullsFirst: false })
+    .limit(100);
+  if (error) throw new Error(`Could not load paid invoices: ${error.message}`);
+  return (data as InvoiceRow[] | null) ?? [];
+}
+
+/** Merges keys into invoices.lines (jsonb) without touching the rest of the row. */
+export async function patchInvoiceLines(id: string, lines: Record<string, unknown>, extra: Record<string, unknown>): Promise<void> {
+  const { error } = await db().from("invoices").update({ lines: { ...lines, ...extra } }).eq("id", id);
+  if (error) throw new Error(`Could not update invoice: ${error.message}`);
 }
 
 // ---------- stripe_events ----------
@@ -250,6 +290,24 @@ export async function recordEventRow(row: {
   return { inserted: (data ?? []).length > 0 };
 }
 
+/** Many feed rows in one call (pull sync). Rows that already exist are left as they are. */
+export async function recordEventRows(
+  rows: { id: string; type: string; workspaceId: string; summary: string | null; payload: unknown; receivedAt?: string }[],
+): Promise<number> {
+  if (rows.length === 0) return 0;
+  const insert = rows.map((r) => ({
+    id: r.id,
+    type: r.type,
+    workspace_id: r.workspaceId,
+    summary: r.summary,
+    payload: r.payload ?? null,
+    ...(r.receivedAt ? { received_at: r.receivedAt } : {}),
+  }));
+  const { data, error } = await db().from("stripe_events").upsert(insert, { onConflict: "id", ignoreDuplicates: true }).select("id");
+  if (error) throw new Error(`Could not record Stripe events: ${error.message}`);
+  return (data ?? []).length;
+}
+
 export async function eventIdsRecorded(ids: string[]): Promise<Set<string>> {
   if (ids.length === 0) return new Set();
   const { data, error } = await db().from("stripe_events").select("id").in("id", ids);
@@ -258,10 +316,12 @@ export async function eventIdsRecorded(ids: string[]): Promise<Set<string>> {
 }
 
 export async function recentEvents(workspaceId: string, limit = 20) {
+  // The trial ledger rows are bookkeeping; the feed already shows Stripe's billing.credit_grant.created for the trial.
   const { data, error } = await db()
     .from("stripe_events")
     .select("id, type, summary, received_at")
     .eq("workspace_id", workspaceId)
+    .neq("type", TRIAL_GRANTED_TYPE)
     .order("received_at", { ascending: false })
     .limit(limit);
   if (error) throw new Error(`Could not load events: ${error.message}`);

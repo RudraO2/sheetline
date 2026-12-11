@@ -1,6 +1,6 @@
 "use client";
 import { Clock } from "lucide-react";
-import { useNow } from "@/lib/client/hooks";
+import { useSandboxNow } from "@/lib/client/hooks";
 import { dateTime, dueLabel, dueState } from "@/lib/client/format";
 import { cn } from "@/lib/client/cn";
 
@@ -11,7 +11,7 @@ const toneClass = {
   late: "text-bad",
 } as const;
 
-/** "in 2d 4h" / "3h 10m ago" with the full date in the tooltip. Ticks every second. */
+/** "in 2d 4h" / "overdue 3h 10m" with the full date in the tooltip. Ticks every second on the sandbox (test clock) time. */
 export function Countdown({
   at,
   prefix,
@@ -23,7 +23,7 @@ export function Countdown({
   className?: string;
   showIcon?: boolean;
 }) {
-  const now = useNow();
+  const now = useSandboxNow();
   const state = dueState(at, now);
   if (!at) return <span className={cn("text-muted", className)}>–</span>;
   return (

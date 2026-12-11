@@ -2,6 +2,7 @@
 // Every route answers { ok: true, ...data } or { ok: false, error } with a proper status code.
 import "server-only";
 import { connection } from "next/server";
+import { cookies } from "next/headers";
 import { unstable_rethrow } from "next/navigation";
 import { currentWorkspaceId } from "../session";
 import { stripeErrorMessage } from "./client";
@@ -33,11 +34,13 @@ export function handler(fn: (req: Request) => Promise<Response>) {
     } catch (err) {
       unstable_rethrow(err);
       if (err instanceof RouteError) return fail(err.status, err.message, err.extra);
-      const message = stripeErrorMessage(err);
+      const message = stripeErrorMessage(err).replace(/^\[req_[A-Za-z0-9]+\]\s*/, "");
       console.error("[stripe route]", new URL(req.url).pathname, message);
       const type = (err as { type?: string })?.type;
       const status = type === "StripeCardError" ? 402 : typeof type === "string" && type.startsWith("Stripe") ? 502 : 500;
-      return fail(status, status === 500 ? `Something went wrong: ${message}` : `Stripe said: ${message}`);
+      return fail(status, status === 500 ? `Something went wrong: ${message}` : `Stripe said: ${message}`, {
+        code: status === 402 ? "card_error" : status === 502 ? "stripe_error" : "server_error",
+      });
     }
   };
 }
@@ -90,4 +93,44 @@ export function safeAppPath(input: unknown, fallback: string): string {
   if (typeof input !== "string") return fallback;
   if (!input.startsWith("/app") || input.includes("//") || input.includes("..") || input.length > 200) return fallback;
   return input.split("#")[0];
+}
+
+/**
+ * Where Stripe Checkout sends the customer back: body.returnTo, else the /app page the request came from (Referer),
+ * else the fallback. Path only, no query: the success URL adds its own ?checkout=... parameters.
+ */
+export function returnPath(req: Request, body: Record<string, unknown>, fallback: string): string {
+  const explicit = safeAppPath(body.returnTo, "");
+  if (explicit) return explicit.split("?")[0];
+  const ref = req.headers.get("referer");
+  if (ref) {
+    try {
+      const fromRef = safeAppPath(new URL(ref).pathname, "");
+      if (fromRef) return fromRef;
+    } catch {
+      /* not a URL */
+    }
+  }
+  return fallback;
+}
+
+/**
+ * Browser id for the trial rule (one free trial per card among accounts opened in this browser, see sync.ensureTrial).
+ * A random id in its own cookie, separate from the session, so starting a second account keeps it.
+ */
+export const VISITOR_COOKIE = "sl_visitor";
+
+export async function visitorId(): Promise<string> {
+  const jar = await cookies();
+  const current = jar.get(VISITOR_COOKIE)?.value;
+  if (current && /^[0-9a-f-]{36}$/i.test(current)) return current;
+  const id = crypto.randomUUID();
+  jar.set(VISITOR_COOKIE, id, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: 60 * 60 * 24 * 365,
+  });
+  return id;
 }

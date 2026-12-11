@@ -1,7 +1,8 @@
 "use client";
 import { useMemo, useSyncExternalStore } from "react";
-import type { BillingView, DeskSheetView, JobDetailView, JobView, WorkspaceView } from "@/lib/types";
-import { normalizeBilling, normalizeClock } from "./api";
+import type { BillingView, JobDetailView, JobView, WorkspaceView } from "@/lib/types";
+import { normalizeBilling, normalizeClock, type DemoClock, type DeskQueueResponse, type DeskSheetDetail } from "./api";
+import { getClockOffset, subscribeClockOffset } from "./clock";
 import { useGet } from "./use-get";
 
 // ---------- Clock: one shared ticking "now" for every countdown on the page ----------
@@ -36,6 +37,18 @@ export function useNow(): number | null {
   return useSyncExternalStore(subscribeNow, getNow, getServerNow);
 }
 
+const getServerOffset = () => 0;
+
+/**
+ * "Now" on this customer's Stripe test clock, ticking every second: the browser's time plus the offset of the sandbox
+ * clock (see clock.ts). Due times and late credits are decided on this clock, so countdowns use it.
+ */
+export function useSandboxNow(): number | null {
+  const now = useNow();
+  const offset = useSyncExternalStore(subscribeClockOffset, getClockOffset, getServerOffset);
+  return now == null ? null : now + offset;
+}
+
 // ---------- Typed data hooks ----------
 
 export function useWorkspace() {
@@ -59,9 +72,21 @@ export function useJob(id: string | null, pollMs?: number) {
   return { ...q, job: q.data?.job };
 }
 
-export function useDeskQueue(pollMs?: number) {
-  const q = useGet<{ sheets: DeskSheetView[] }>("/api/desk/queue", { pollMs });
-  return { ...q, sheets: q.data?.sheets };
+export function useDeskQueue(scope: "mine" | "all" = "mine", pollMs?: number) {
+  const q = useGet<DeskQueueResponse>(scope === "all" ? "/api/desk/queue?scope=all" : "/api/desk/queue", { pollMs });
+  return { ...q, sheets: q.data?.sheets, recent: q.data?.recent ?? [], scope: q.data?.scope ?? scope };
+}
+
+/** Everything the takeoff workspace needs for one sheet (GET /api/sheets/[id]). */
+export function useDeskSheet(id: string | null, pollMs?: number) {
+  const q = useGet<DeskSheetDetail>(id ? `/api/sheets/${id}` : null, { pollMs });
+  return { ...q, detail: q.data };
+}
+
+/** GET /api/demo/clock, typed as the Stripe route sends it. */
+export function useDemoClock(pollMs?: number) {
+  const q = useGet<DemoClock>("/api/demo/clock", { pollMs });
+  return { ...q, demo: q.data };
 }
 
 export function useClock(pollMs?: number) {

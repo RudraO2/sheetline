@@ -3,14 +3,16 @@
 // - syncWorkspaceFromStripe(workspaceId): pull-based reconciliation so the app is correct with no webhooks at all
 //   (local dev has no public URL) and when webhooks are slow. Called after user actions.
 // Business rules (docs/SPEC.md "Trust sets credit"):
-// - card saved -> $60 promotional "Trial: first 10 sheets" unless another workspace already got the trial with the same card fingerprint
+// - card saved -> $60 promotional "Trial: first 10 sheets", once per card fingerprint. In the sandbox every visitor types the
+//   same Stripe test cards, so the check counts accounts opened in the same browser (TRIAL_CARD_SCOPE=global counts all).
 // - pack bought (Checkout payment, metadata.kind=pack) -> paid credit grant of $250 per pack, card becomes the invoice default
-// - subscription invoice paid with money collected -> paid_invoices + 1; first one -> tier trusted with a $1,000 billing threshold,
-//   $2,500 after 3 paid invoices
+// - subscription invoice paid with real money (card charge, or paid credits from a pack) -> paid_invoices + 1; the first one
+//   -> tier trusted with a $1,000 billing threshold (billing_thresholds.amount_gte), $2,500 after 3 such invoices
+// - a new monthly invoice -> the budget usage alert is renewed for the new month
 import "server-only";
 import type Stripe from "stripe";
 import type { Meter } from "../types";
-import { PACK_PRICE_CENTS, TRIAL_CREDIT_CENTS, TRUSTED_CAP_RAISED_CENTS, TRUSTED_CAP_START_CENTS } from "../domain/pricing";
+import { PACK_PRICE_CENTS, TRIAL_CREDIT_CENTS, TRUSTED_CAP_RAISED_CENTS, TRUSTED_CAP_START_CENTS, formatUsd } from "../domain/pricing";
 import { stripe, stripeErrorMessage } from "./client";
 import {
   clockNowSec,
@@ -22,31 +24,43 @@ import {
 } from "./core";
 import { creditsApplied, linePriceId, summarizeEvent } from "./format";
 import { meterForPrice } from "./catalog";
+import { renewBudgetAlertForNewMonth } from "./alerts";
+import { invalidateBilling } from "./cache";
 import {
-  countPaidSubscriptionInvoices,
+  TRIAL_GRANTED_TYPE,
+  TRIAL_REFUSED_TYPE,
   eventIdsRecorded,
   loadWorkspace,
   markUsage,
   otherTrialWithFingerprint,
+  paidSubscriptionInvoiceRows,
+  patchInvoiceLines,
   recordCredit,
   recordEventRow,
+  recordEventRows,
+  trialLedgerHit,
   unsentUsage,
   updateWorkspace,
   upsertInvoiceRow,
   workspaceByClock,
   workspaceByCustomer,
   type CreditKind,
+  type InvoiceRow,
   type WorkspacePatch,
   type WorkspaceRow,
 } from "./store";
 
-/** Events the production webhook endpoint subscribes to (also the types the pull feed lists; Stripe allows 20 per list call). */
+/**
+ * Events to enable on the production webhook endpoint (docs/stripe.md lists them for the Dashboard).
+ * Every type here is handled or summarized below; anything else Stripe sends is recorded only if it maps to a workspace.
+ */
 export const WEBHOOK_EVENT_TYPES = [
   "checkout.session.completed",
   "checkout.session.expired",
   "quote.finalized",
   "quote.accepted",
   "quote.canceled",
+  "customer.updated",
   "customer.subscription.created",
   "customer.subscription.updated",
   "customer.subscription.deleted",
@@ -58,11 +72,19 @@ export const WEBHOOK_EVENT_TYPES = [
   "invoice.voided",
   "invoice.upcoming",
   "billing.credit_grant.created",
+  "billing.credit_grant.updated",
   "credit_note.created",
   "billing.alert.triggered",
   "test_helpers.test_clock.ready",
-  "customer.updated",
 ] as const;
+
+/** Types the pull feed copies from the Events API when webhooks are not set up (the list call allows 20 types). */
+export const FEED_EVENT_TYPES = WEBHOOK_EVENT_TYPES.filter((t) => t !== "billing.credit_grant.updated");
+
+/** "browser" (default): one trial per card among accounts opened in the same browser. "global": one trial per card, full stop. */
+export function trialCardScope(): "browser" | "global" {
+  return process.env.TRIAL_CARD_SCOPE === "global" ? "global" : "browser";
+}
 
 const iso = (sec: number | null | undefined) => (sec ? new Date(sec * 1000).toISOString() : null);
 const idOf = (x: string | { id: string } | null | undefined) => (x ? (typeof x === "string" ? x : x.id) : null);
@@ -74,15 +96,21 @@ function customerOf(obj: Record<string, unknown>): string | null {
   return idOf(c ?? null);
 }
 
+/**
+ * The workspace an event belongs to, or null. An object that names a customer must name the workspace's current customer:
+ * after a demo reset the old customer's events (subscription deleted, old invoices) still carry the workspace id in their
+ * metadata, and they must not land in the new month's data.
+ */
 export async function resolveWorkspaceForEvent(event: Stripe.Event): Promise<WorkspaceRow | null> {
   const obj = event.data.object as unknown as Record<string, unknown>;
   const meta = (obj.metadata ?? {}) as Record<string, string>;
-  if (meta.workspace_id) {
-    const ws = await loadWorkspace(meta.workspace_id).catch(() => null);
-    if (ws) return ws;
-  }
   const objectType = obj.object as string | undefined;
   const customerId = objectType === "customer" ? (obj.id as string) : customerOf(obj);
+  const belongs = (ws: WorkspaceRow | null) => (ws && (!customerId || ws.stripe_customer_id === customerId) ? ws : null);
+  if (meta.workspace_id) {
+    const ws = await loadWorkspace(meta.workspace_id).catch(() => null);
+    if (ws) return belongs(ws);
+  }
   if (customerId) {
     const ws = await workspaceByCustomer(customerId);
     if (ws) return ws;
@@ -90,7 +118,7 @@ export async function resolveWorkspaceForEvent(event: Stripe.Event): Promise<Wor
     try {
       const c = await stripe().customers.retrieve(customerId);
       const wid = !("deleted" in c && c.deleted) ? (c as Stripe.Customer).metadata?.workspace_id : undefined;
-      if (wid) return await loadWorkspace(wid);
+      if (wid) return belongs(await loadWorkspace(wid));
     } catch {
       /* deleted or unknown customer */
     }
@@ -130,7 +158,10 @@ export async function applyStripeEvent(
     payload: compactPayload(event),
     receivedAt: opts.source === "pull" ? (iso(event.created) ?? undefined) : undefined,
   });
-  if (opts.source !== "pull") await applySideEffects(event, ws);
+  if (opts.source !== "pull") {
+    await applySideEffects(event, ws);
+    invalidateBilling(ws.id);
+  }
   return { workspaceId: ws.id, summary, inserted };
 }
 
@@ -277,22 +308,32 @@ async function refreshCard(ws: WorkspaceRow): Promise<Stripe.PaymentMethod | nul
 
 export type TrialOutcome = { granted: boolean; already: boolean; reason: string | null; grantId?: string };
 
-/** The $60 trial, once per card fingerprint across all workspaces. Idempotent. */
-export async function ensureTrial(ws: WorkspaceRow, pm: Stripe.PaymentMethod | null): Promise<TrialOutcome> {
+/**
+ * The $60 trial, once per card fingerprint. Idempotent.
+ * Scope: with a visitor id (the browser that opened Checkout) and the default "browser" scope, only accounts opened in the
+ * same browser count, because every sandbox visitor types the same Stripe test card numbers. Without a visitor id, or with
+ * TRIAL_CARD_SCOPE=global, every account counts.
+ */
+export async function ensureTrial(ws: WorkspaceRow, pm: Stripe.PaymentMethod | null, opts: { visitorId?: string | null } = {}): Promise<TrialOutcome> {
   if (ws.trial_granted) return { granted: true, already: true, reason: null };
   if (!ws.stripe_customer_id) return { granted: false, already: false, reason: "No Stripe customer yet." };
   const fp = pm?.card?.fingerprint ?? null;
   if (!fp) return { granted: false, already: false, reason: "Stripe did not return a card fingerprint, so the free trial could not be checked." };
 
-  const other = await otherTrialWithFingerprint(ws.id, fp);
+  const visitorId = opts.visitorId ?? null;
+  const sameBrowserOnly = trialCardScope() === "browser" && !!visitorId;
+  const other = sameBrowserOnly
+    ? await trialLedgerHit(ws.id, fp, visitorId)
+    : ((await trialLedgerHit(ws.id, fp, null)) ?? (await otherTrialWithFingerprint(ws.id, fp).then((o) => (o ? { workspaceId: o.id } : null))));
   if (other) {
-    const reason = `The free trial was not added: ${cardName(pm)} already received it on another Sheetline account. One trial per card. Buy a 50-sheet pack to queue work.`;
+    const where = sameBrowserOnly ? "another Sheetline account opened in this browser" : "another Sheetline account";
+    const reason = `The free trial was not added: ${cardName(pm)} already received it on ${where}. One trial per card. Buy a 50-sheet pack to queue work.`;
     await recordEventRow({
       id: `sl_trial_refused_${ws.id}_${fp.slice(-10)}`,
-      type: "sheetline.trial_refused",
+      type: TRIAL_REFUSED_TYPE,
       workspaceId: ws.id,
-      summary: `Free trial refused: ${cardName(pm)} already got the trial on another account`,
-      payload: { reason: "card_fingerprint_already_used", other_workspace: other.id, card: cardName(pm) },
+      summary: `Free trial refused: ${cardName(pm)} already got the trial on ${where}`,
+      payload: { reason: "card_fingerprint_already_used", other_workspace: other.workspaceId, card: cardName(pm), scope: sameBrowserOnly ? "browser" : "global" },
     });
     return { granted: false, already: false, reason };
   }
@@ -318,6 +359,14 @@ export async function ensureTrial(ws: WorkspaceRow, pm: Stripe.PaymentMethod | n
     stripeObjectId: grant.id,
     stripeObjectType: "credit_grant",
     note: `Trial: first 10 sheets (${cardName(pm)})`,
+  });
+  // Trial ledger row (hidden from the feed): which card, from which browser, got the trial on this workspace.
+  await recordEventRow({
+    id: `sl_trial_${ws.id}`,
+    type: TRIAL_GRANTED_TYPE,
+    workspaceId: ws.id,
+    summary: `Free trial added: ${formatUsd(grant.amount.monetary?.value ?? TRIAL_CREDIT_CENTS)} of promotional sheet credits for ${cardName(pm)}`,
+    payload: { fingerprint: fp, visitor_id: visitorId, card: cardName(pm), grant: grant.id },
   });
   return { granted: true, already: !!existing, reason: null, grantId: grant.id };
 }
@@ -354,9 +403,12 @@ export async function ensurePackGrant(ws: WorkspaceRow, session: Stripe.Checkout
 
 export type CheckoutOutcome = {
   sessionId: string;
+  mode: string | null; // "setup" | "payment" | "subscription"
   kind: "setup" | "pack" | "other";
   status: string | null;
   paymentStatus: string | null;
+  /** True when the session belongs to the workspace's current Stripe customer. */
+  owned: boolean;
   card: { brand: string | null; last4: string | null } | null;
   trial: TrialOutcome | null;
   pack: PackOutcome | null;
@@ -371,9 +423,11 @@ export async function processCheckoutSession(sessionId: string, wsIn?: Workspace
   const kind: CheckoutOutcome["kind"] = session.mode === "setup" ? "setup" : session.metadata?.kind === "pack" ? "pack" : "other";
   const outcome: CheckoutOutcome = {
     sessionId: session.id,
+    mode: session.mode ?? null,
     kind,
     status: session.status ?? null,
     paymentStatus: session.payment_status ?? null,
+    owned: false,
     card: null,
     trial: null,
     pack: null,
@@ -381,8 +435,10 @@ export async function processCheckoutSession(sessionId: string, wsIn?: Workspace
   let ws = wsIn ?? null;
   if (!ws && session.metadata?.workspace_id) ws = await loadWorkspace(session.metadata.workspace_id);
   if (!ws && idOf(session.customer)) ws = await workspaceByCustomer(idOf(session.customer)!);
-  if (!ws || session.status !== "complete") return outcome;
+  if (!ws) return outcome;
   if (idOf(session.customer) !== ws.stripe_customer_id) return outcome; // session from a previous customer (before a reset)
+  outcome.owned = true;
+  if (session.status !== "complete") return outcome;
 
   let pm: Stripe.PaymentMethod | null = null;
   if (session.mode === "setup") {
@@ -397,7 +453,7 @@ export async function processCheckoutSession(sessionId: string, wsIn?: Workspace
     // The card is attached to the customer for setup mode and for payment mode with setup_future_usage.
     if (idOf(pm.customer) === ws.stripe_customer_id) await adoptCard(ws, pm);
     outcome.card = { brand: pm.card.brand ?? null, last4: pm.card.last4 ?? null };
-    outcome.trial = await ensureTrial(ws, pm);
+    outcome.trial = await ensureTrial(ws, pm, { visitorId: session.metadata?.visitor_id ?? null });
   }
   if (kind === "pack") outcome.pack = await ensurePackGrant(ws, session);
   return outcome;
@@ -419,7 +475,8 @@ function invoiceLines(inv: Stripe.Invoice) {
 
 /**
  * invoices.lines (jsonb) holds { number, subtotal, credits_applied, finalized_at, paid_at, items: [...] } so the billing page
- * can show the invoice number and credits without another Stripe call.
+ * can show the invoice number and credits without another Stripe call. Trust bookkeeping adds paid_credits_cents and
+ * promo_credits_cents later (see trustInvoiceCount).
  */
 export async function upsertInvoice(ws: WorkspaceRow, inv: Stripe.Invoice): Promise<void> {
   if (!inv.id) return;
@@ -446,12 +503,63 @@ export async function upsertInvoice(ws: WorkspaceRow, inv: Stripe.Invoice): Prom
       items: invoiceLines(inv),
     },
   });
+  // A new monthly invoice means a new month started: the one-time budget alert is renewed for it (once per invoice).
+  if (changed && inv.billing_reason === "subscription_cycle") {
+    await renewBudgetAlertForNewMonth(ws, inv.id).catch((err) => console.warn("[stripe] budget alert renewal failed", stripeErrorMessage(err)));
+  }
   if (changed && inv.status === "paid") await reconcileTrust(ws);
 }
 
-/** Recounts paid subscription invoices and sets tier, cap and the subscription's billing threshold. Idempotent. */
+type LinesJson = { credits_applied?: number; paid_credits_cents?: number; promo_credits_cents?: number } & Record<string, unknown>;
+
+const linesOf = (r: InvoiceRow): LinesJson => (r.lines && typeof r.lines === "object" ? (r.lines as LinesJson) : {});
+
+/** Which credit grants paid how much of each invoice, split into paid (bought in a pack) and promotional (trial, late). */
+async function creditSplitByInvoice(customerId: string): Promise<Map<string, { paid: number; promotional: number }>> {
+  const out = new Map<string, { paid: number; promotional: number }>();
+  let n = 0;
+  for await (const t of stripe().billing.creditBalanceTransactions.list({ customer: customerId, limit: 100, expand: ["data.credit_grant"] })) {
+    if (++n > 500) break;
+    const applied = t.type === "debit" ? t.debit?.credits_applied : null;
+    if (!applied) continue;
+    const invId = idOf(applied.invoice as string | { id: string });
+    if (!invId) continue;
+    const grant = t.credit_grant as Stripe.Billing.CreditGrant | string;
+    const category = typeof grant === "string" ? null : grant.category;
+    const amount = t.debit?.amount?.monetary?.value ?? 0;
+    const cur = out.get(invId) ?? { paid: 0, promotional: 0 };
+    if (category === "paid") cur.paid += amount;
+    else cur.promotional += amount;
+    out.set(invId, cur);
+  }
+  return out;
+}
+
+/**
+ * Paid subscription invoices that were paid with real money: a card charge (amount_paid > 0) or prepaid credits the customer
+ * bought (a paid credit grant). An invoice covered only by the free trial or late-delivery credits does not count.
+ * For $0 invoices the paid/promotional split comes from Stripe's credit balance transactions and is stored on the row.
+ */
+export async function trustInvoiceCount(ws: WorkspaceRow): Promise<number> {
+  const rows = await paidSubscriptionInvoiceRows(ws.id);
+  const unknown = rows.filter((r) => (r.amount_paid ?? 0) === 0 && (linesOf(r).credits_applied ?? 0) > 0 && linesOf(r).paid_credits_cents === undefined);
+  if (unknown.length && ws.stripe_customer_id) {
+    const split = await creditSplitByInvoice(ws.stripe_customer_id);
+    for (const r of unknown) {
+      const s = split.get(r.id);
+      const lines = linesOf(r);
+      // Only store a complete split; if Stripe has not written every transaction yet, count it on the next sync.
+      if (!s || s.paid + s.promotional < (lines.credits_applied ?? 0)) continue;
+      await patchInvoiceLines(r.id, lines, { paid_credits_cents: s.paid, promo_credits_cents: s.promotional });
+      r.lines = { ...lines, paid_credits_cents: s.paid, promo_credits_cents: s.promotional };
+    }
+  }
+  return rows.filter((r) => (r.amount_paid ?? 0) > 0 || (linesOf(r).paid_credits_cents ?? 0) > 0).length;
+}
+
+/** Recounts invoices paid with real money and sets tier, cap and the subscription's billing threshold. Idempotent. */
 export async function reconcileTrust(ws: WorkspaceRow, sub?: Stripe.Subscription | null): Promise<void> {
-  const paid = await countPaidSubscriptionInvoices(ws.id);
+  const paid = await trustInvoiceCount(ws);
   const patch: WorkspacePatch = {};
   if (paid !== ws.paid_invoices) patch.paid_invoices = paid;
   let cap: number | null = ws.threshold_cap_cents;
@@ -565,7 +673,7 @@ export async function pullEventsForWorkspace(ws: WorkspaceRow): Promise<number> 
   const recent: Stripe.Event[] = [];
   for await (const e of stripe().events.list({
     created: { gte: Math.max(since, Math.floor(Date.now() / 1000) - 29 * 86400) },
-    types: [...WEBHOOK_EVENT_TYPES],
+    types: [...FEED_EVENT_TYPES],
     limit: 100,
   })) {
     recent.push(e);
@@ -573,28 +681,26 @@ export async function pullEventsForWorkspace(ws: WorkspaceRow): Promise<number> 
   }
   const mine = recent.filter((e) => {
     const obj = e.data.object as unknown as Record<string, unknown>;
-    const meta = (obj.metadata ?? {}) as Record<string, string>;
-    if (meta.workspace_id === ws.id) return true;
     if (obj.object === "customer") return obj.id === ws.stripe_customer_id;
     if (obj.object === "test_helpers.test_clock") return obj.id === ws.stripe_test_clock_id;
-    return customerOf(obj) === ws.stripe_customer_id;
+    const customer = customerOf(obj);
+    // Objects of a previous customer (before a demo reset) still carry this workspace id in metadata: skip them.
+    if (customer) return customer === ws.stripe_customer_id;
+    return ((obj.metadata ?? {}) as Record<string, string>).workspace_id === ws.id;
   });
   if (mine.length === 0) return 0;
   const known = await eventIdsRecorded(mine.map((e) => e.id));
-  let added = 0;
-  for (const e of mine.reverse()) {
-    if (known.has(e.id)) continue;
-    await recordEventRow({
+  const fresh = mine.filter((e) => !known.has(e.id)).reverse();
+  return recordEventRows(
+    fresh.map((e) => ({
       id: e.id,
       type: e.type,
       workspaceId: ws.id,
       summary: summarizeEvent(e),
       payload: compactPayload(e),
       receivedAt: iso(e.created) ?? undefined,
-    });
-    added++;
-  }
-  return added;
+    })),
+  );
 }
 
 export type SyncResult = {
@@ -648,9 +754,12 @@ export async function syncWorkspaceFromStripe(workspaceId: string, opts: { event
   }
   if (sub) await reconcileSubscription(ws, sub);
 
-  // Card + trial
+  // Card + trial (the browser that opened the newest finished Checkout decides the trial scope, see ensureTrial)
   const pm = await soft("card", refreshCard(ws));
-  if (pm && !ws.trial_granted) await soft("trial", ensureTrial(ws, pm));
+  const visitorId =
+    (sessionsRes?.data ?? []).filter((cs) => cs.status === "complete" && cs.metadata?.visitor_id).sort((a, b) => b.created - a.created)[0]?.metadata
+      ?.visitor_id ?? null;
+  if (pm && !ws.trial_granted) await soft("trial", ensureTrial(ws, pm, { visitorId }));
 
   // Packs bought through Checkout
   for (const cs of sessionsRes?.data ?? []) {

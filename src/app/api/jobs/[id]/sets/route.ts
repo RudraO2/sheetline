@@ -12,6 +12,8 @@ import { registerSet } from "@/lib/db/sets";
 import { assertOwnPath, downloadText } from "@/lib/db/storage";
 import type { PageText } from "@/lib/types";
 
+// Calls Stripe or the AI. Node.js runtime is the default; no `runtime` export, because Cache Components (next.config)
+// does not allow one, not even "nodejs" (node_modules/next/dist/docs/.../route-segment-config/runtime.md).
 export const maxDuration = 120;
 
 const schema = z

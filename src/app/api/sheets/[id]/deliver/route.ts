@@ -7,7 +7,9 @@ import { idParam, ok, readJson, route, type IdContext } from "@/lib/domain/http"
 import { quantityInputSchema } from "@/lib/domain/schemas";
 import { deliverSheet } from "@/lib/db/deliver";
 
-export const maxDuration = 60;
+// Calls Stripe or the AI. Node.js runtime is the default; no `runtime` export, because Cache Components (next.config)
+// does not allow one, not even "nodejs" (node_modules/next/dist/docs/.../route-segment-config/runtime.md).
+export const maxDuration = 120;
 
 const schema = z.object({ quantities: z.array(quantityInputSchema).max(500).default([]) });
 

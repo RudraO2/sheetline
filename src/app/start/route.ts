@@ -19,6 +19,10 @@ const isPrefetch = (req: NextRequest) =>
   req.headers.get("purpose") === "prefetch" ||
   /prefetch|prerender/i.test(req.headers.get("sec-purpose") ?? "");
 
+// Calls Stripe or the AI. Node.js runtime is the default; no `runtime` export, because Cache Components (next.config)
+// does not allow one, not even "nodejs" (node_modules/next/dist/docs/.../route-segment-config/runtime.md).
+export const maxDuration = 120;
+
 export async function GET(req: NextRequest) {
   await connection();
   // A link prefetch must never create a Stripe customer.

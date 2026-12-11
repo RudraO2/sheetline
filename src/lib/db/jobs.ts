@@ -92,8 +92,9 @@ export type SubmitResult = Awaited<ReturnType<typeof submitJob>>;
 
 /**
  * Sends the job's unsubmitted trade-relevant sheets to the estimator desk.
- * Prepaid tier: the estimate must fit in the sheet credits left (Stripe credit balance minus usage this period
- * that no invoice has charged yet, minus work already at the desk). Otherwise 402 with needCents and haveCents.
+ * Prepaid tier: the estimate must fit in the sheet credits left. stripeAvailableCreditCents (Stripe owner) already
+ * returns the credit balance minus this period's delivered usage from our ledger, so here we only subtract work
+ * already at the desk. Otherwise 402 with needCents and haveCents.
  * Trusted tier: no check here; the Stripe billing threshold caps spend.
  */
 export async function submitJob(ws: WorkspaceRow, jobId: string, opts: { rush?: boolean } = {}, deps: Deps = defaultDeps) {
@@ -117,8 +118,13 @@ export async function submitJob(ws: WorkspaceRow, jobId: string, opts: { rush?: 
     throw new HttpError(409, "There are no new sheets to send. Everything relevant is already at the desk or delivered.", { code: "nothing_to_submit" });
   }
 
-  const now = await clockNow(ws, deps);
-  const since = await periodStart(ws.id);
+  // Stripe calls (clock, credit balance) run alongside the ledger reads.
+  const creditP =
+    ws.tier === "prepaid"
+      ? withTimeout(deps.stripe.stripeAvailableCreditCents(ws.stripe_customer_id), 15_000, "Stripe credit balance").then(Number)
+      : Promise.resolve(Number.NaN);
+  creditP.catch(() => undefined); // awaited below; avoid an unhandled rejection while the ledger reads run
+  const [now, since] = await Promise.all([clockNow(ws, deps), periodStart(ws.id)]);
   const used = await usedThisPeriod(ws.id, "sheets_taken_off", since);
   const committed = await committedAtDesk(ws.id, used);
   const billSets: BillSet[] = sets.map((s) => ({ id: s.id, kind: s.kind, seq: s.seq, narrative: s.narrative }));
@@ -128,15 +134,17 @@ export async function submitJob(ws: WorkspaceRow, jobId: string, opts: { rush?: 
   if (ws.tier === "prepaid") {
     let available: number;
     try {
-      available = Number(await withTimeout(deps.stripe.stripeAvailableCreditCents(ws.stripe_customer_id), 15_000, "Stripe credit balance"));
+      available = await creditP;
       if (!Number.isFinite(available)) throw new Error("credit balance is not a number");
     } catch (err) {
       console.error("[data] stripeAvailableCreditCents failed", ws.id, errorText(err));
       throw new HttpError(503, "We could not check your sheet credits with Stripe. Try again in a moment.", { code: "credits_unavailable" });
     }
+    // `available` is already net of this period's delivered usage. Report the gross figure next to the usage
+    // so the UI can explain it ("Stripe shows $X in grants, $Y used this month, $Z held at the desk").
     const unbilled = await unbilledCentsThisPeriod(ws.id, since);
-    const have = Math.max(0, available - unbilled - committed.cents);
-    credit = { availableCents: available, unbilledCents: unbilled, atDeskCents: committed.cents, haveCents: have };
+    const have = Math.max(0, available - committed.cents);
+    credit = { availableCents: available + unbilled, unbilledCents: unbilled, atDeskCents: committed.cents, haveCents: have };
     if (estimate.cents > have) {
       throw new HttpError(
         402,

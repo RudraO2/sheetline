@@ -21,7 +21,7 @@ async function main() {
     const page = await doc.getPage(i);
     const vp = page.getViewport({ scale: 1 });
     const tc = await page.getTextContent();
-    const items = (tc.items as any[]).filter((it) => "str" in it && it.str.trim());
+    const items = (tc.items as unknown as { str: string; transform: number[]; width: number }[]).filter((it) => "str" in it && it.str.trim());
     console.log(`p${i}: ${vp.width.toFixed(0)}x${vp.height.toFixed(0)} items=${items.length}`);
     if (!dump) continue;
     const rows = items.map((it) => {
