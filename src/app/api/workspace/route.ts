@@ -1,0 +1,28 @@
+// GET /api/workspace -> { workspace, setupError, clockNow }
+// PATCH /api/workspace { companyName?, contactName?, email?, address? } -> { workspace, stripeSynced, stripeError }
+// Owner: Data. The billing address must be outside India (Indian export rule).
+import { z } from "zod";
+import { ok, readJson, route, sessionWorkspace } from "@/lib/domain/http";
+import { addressSchema } from "@/lib/domain/schemas";
+import { toWorkspaceView, updateProfile } from "@/lib/db/workspaces";
+import { clockNow } from "@/lib/db/deps";
+
+export const GET = route(async () => {
+  const ws = await sessionWorkspace();
+  const now = ws.stripe_test_clock_id ? await clockNow(ws) : new Date();
+  return ok({ workspace: toWorkspaceView(ws), setupError: ws.stripe_setup_error, clockNow: now.toISOString() });
+});
+
+const patchSchema = z.object({
+  companyName: z.string().trim().min(1, "Company name is required").max(120).optional(),
+  contactName: z.string().trim().max(120).nullable().optional(),
+  email: z.email("Enter a valid email address").max(200).nullable().optional(),
+  address: addressSchema.optional(),
+});
+
+export const PATCH = route(async (req) => {
+  const ws = await sessionWorkspace();
+  const body = await readJson(req, patchSchema);
+  const res = await updateProfile(ws, body);
+  return ok({ workspace: toWorkspaceView(res.ws), stripeSynced: res.stripeSynced, stripeError: res.stripeError });
+});

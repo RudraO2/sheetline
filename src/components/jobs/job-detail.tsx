@@ -1,0 +1,191 @@
+"use client";
+import { useState } from "react";
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import { ArrowLeft, MapPin } from "lucide-react";
+import type { JobDetailView } from "@/lib/types";
+import { useJob } from "@/lib/client/hooks";
+import { dateTime, money, plural } from "@/lib/client/format";
+import { missingWork, newRepairCtx, REPAIR_STEPS, runRepair } from "@/lib/client/pipeline";
+import { useAnyRunActive, useStepRun } from "@/lib/client/use-step-run";
+import { revalidate } from "@/lib/client/use-get";
+import { Button } from "@/components/ui/button";
+import { Card, Stat } from "@/components/ui/card";
+import { Countdown } from "@/components/ui/countdown";
+import { ErrorState, Notice, Skeleton } from "@/components/ui/states";
+import { ProgressSteps } from "@/components/ui/steps";
+import { TabPanel, Tabs } from "@/components/ui/tabs";
+import { JobStatusChip, RushChip } from "@/components/status";
+import { SheetIndexReview } from "./sheet-index";
+import { SheetsTab } from "./sheets-tab";
+import { AddendaTab } from "./addenda-tab";
+import { BillTab, jobBillTotal } from "./bill-tab";
+
+type TabKey = "sheets" | "addenda" | "bill";
+
+function RepairPanel({ job }: { job: JobDetailView }) {
+  const run = useStepRun();
+  const otherRun = useAnyRunActive();
+  const missing = missingWork(job);
+  if (run.phase === "idle" && (!missing.any || otherRun || job.sets.some((s) => s.status === "processing"))) return null;
+  if (run.phase === "done") return null;
+  return (
+    <Card className="mb-6">
+      <div className="px-5 py-4">
+        {run.phase === "idle" ? (
+          <Notice
+            tone="warn"
+            title="Some work on this job did not finish"
+            action={
+              <Button
+                size="sm"
+                variant="primary"
+                onClick={() =>
+                  void run.start(REPAIR_STEPS, async (t) => {
+                    try {
+                      await runRepair(newRepairCtx(job.id), t);
+                    } finally {
+                      await revalidate(`/api/jobs/${job.id}`);
+                    }
+                  })
+                }
+              >
+                Finish processing
+              </Button>
+            }
+          >
+            {[
+              missing.needsRender.length ? `${plural(missing.needsRender.length, "sheet")} without a drawing` : null,
+              missing.needsCompare.length ? `${plural(missing.needsCompare.length, "replaced sheet")} not compared yet` : null,
+            ]
+              .filter(Boolean)
+              .join(", ")}
+            . This happens when the tab closes mid-way. The PDFs are stored, so it can finish from here.
+          </Notice>
+        ) : (
+          <>
+            <ProgressSteps steps={run.steps} />
+            {run.phase === "failed" ? (
+              <div className="mt-4 flex flex-wrap items-center gap-3">
+                <Notice tone="bad" className="flex-1">
+                  {run.error}
+                </Notice>
+                <Button variant="primary" onClick={() => void run.retry().then(() => revalidate(`/api/jobs/${job.id}`))}>
+                  Try again
+                </Button>
+              </div>
+            ) : null}
+          </>
+        )}
+      </div>
+    </Card>
+  );
+}
+
+function Header({ job }: { job: JobDetailView }) {
+  const relevant = job.sheetCounts.relevant;
+  return (
+    <div className="mb-6">
+      <Link href="/app" className="mb-3 inline-flex items-center gap-1 text-[13px] text-muted hover:text-ink">
+        <ArrowLeft className="size-3.5" aria-hidden /> Jobs
+      </Link>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-[22px] font-semibold tracking-tight text-ink">{job.name}</h1>
+            <JobStatusChip status={job.status} />
+            {job.rush ? <RushChip /> : null}
+          </div>
+          <p className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-muted">
+            {job.location ? (
+              <span className="inline-flex items-center gap-1">
+                <MapPin className="size-3.5" aria-hidden />
+                {job.location}
+              </span>
+            ) : null}
+            <span>
+              Bid due {dateTime(job.bidDueAt)} <Countdown at={job.bidDueAt} className="ml-1" />
+            </span>
+          </p>
+        </div>
+      </div>
+      <Card className="mt-5 grid grid-cols-2 gap-px overflow-hidden bg-line md:grid-cols-4">
+        <div className="bg-surface px-5 py-4">
+          <Stat label="Sheets for drywall and paint" value={`${relevant} / ${job.sheetCounts.total}`} hint="The rest cost nothing" />
+        </div>
+        <div className="bg-surface px-5 py-4">
+          <Stat label="Delivered" value={`${job.sheetCounts.delivered} / ${relevant}`} hint="Billed on delivery" />
+        </div>
+        <div className="bg-surface px-5 py-4">
+          <Stat label="Replaced by addenda" value={String(job.sheetCounts.revised)} hint={plural(job.sets.filter((s) => s.kind === "addendum").length, "addendum", "addenda")} />
+        </div>
+        <div className="bg-surface px-5 py-4">
+          <Stat label="Billed on this job" value={money(jobBillTotal(job))} hint={job.estimateCents != null ? `Estimate ${money(job.estimateCents)}` : undefined} />
+        </div>
+      </Card>
+    </div>
+  );
+}
+
+export function JobDetail() {
+  const params = useParams<{ id: string }>();
+  const id = params?.id ?? null;
+  const { job, loading, error, refresh } = useJob(id, 8000);
+  const [tab, setTab] = useState<TabKey>("sheets");
+
+  if (loading && !job)
+    return (
+      <div className="space-y-4">
+        <Skeleton className="h-4 w-20" />
+        <Skeleton className="h-7 w-80" />
+        <Skeleton className="h-24 w-full" />
+        <Skeleton className="h-64 w-full" />
+      </div>
+    );
+  if (!job)
+    return (
+      <Card>
+        <ErrorState
+          title={error?.status === 404 ? "This job was not found" : "The job did not load"}
+          message={error?.message}
+          onRetry={() => void refresh()}
+        />
+      </Card>
+    );
+
+  const isDraft = ["draft", "estimating"].includes(job.status) && job.sets.some((s) => s.kind === "base");
+  const addenda = job.sets.filter((s) => s.kind === "addendum").length;
+
+  return (
+    <>
+      <Header job={job} />
+      <RepairPanel job={job} />
+      {isDraft ? (
+        <div className="mb-8">
+          <h2 className="mb-3 text-[15px] font-semibold text-ink">Ready to submit</h2>
+          <SheetIndexReview job={job} onSubmitted={() => void refresh()} />
+        </div>
+      ) : null}
+      <Tabs<TabKey>
+        idPrefix="job"
+        value={tab}
+        onChange={setTab}
+        className="mb-5"
+        items={[
+          { key: "sheets", label: "Sheets", count: job.sheets.filter((s) => s.kind !== "narrative").length },
+          { key: "addenda", label: "Addenda", count: addenda },
+          { key: "bill", label: "Bill", count: job.billLines.length },
+        ]}
+      />
+      <TabPanel idPrefix="job" value="sheets" active={tab}>
+        <SheetsTab job={job} />
+      </TabPanel>
+      <TabPanel idPrefix="job" value="addenda" active={tab}>
+        <AddendaTab job={job} />
+      </TabPanel>
+      <TabPanel idPrefix="job" value="bill" active={tab}>
+        <BillTab job={job} />
+      </TabPanel>
+    </>
+  );
+}

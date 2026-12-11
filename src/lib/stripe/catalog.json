@@ -1,0 +1,36 @@
+{
+  "note": "Written by scripts/stripe-setup.ts. Sandbox object IDs only (no secrets). Re-run the script to refresh.",
+  "accountId": "acct_1Ukm2JSIOeH9eix5",
+  "livemode": false,
+  "apiVersion": "2026-11-18.endive",
+  "products": {
+    "takeoff": "sheetline_takeoff",
+    "revised": "sheetline_revised_sheet",
+    "rush": "sheetline_rush",
+    "pack": "sheetline_pack_50"
+  },
+  "meters": {
+    "sheets_taken_off": "mtr_test_61VuqukzMX4Q62kap41SIOeH9eix5JI8",
+    "sheets_revised": "mtr_test_61VuqulC9LPWp9wJj41SIOeH9eix56Yy",
+    "rush_sheets": "mtr_test_61VuqumftFArjCFfz41SIOeH9eix59CK"
+  },
+  "meterEventNames": {
+    "sheets_taken_off": "sheets_taken_off",
+    "sheets_revised": "sheets_revised",
+    "rush_sheets": "rush_sheets"
+  },
+  "prices": {
+    "sl_takeoff_sheet": "price_1UlSxQSIOeH9eix5RGJexvEq",
+    "sl_revised_sheet": "price_1UlSxRSIOeH9eix5dLFneOt3",
+    "sl_rush_sheet": "price_1UlSxSSIOeH9eix5Zbe4x7kU",
+    "sl_pack_50": "price_1UlSxTSIOeH9eix5PFRJynzz"
+  },
+  "meterPrices": {
+    "sheets_taken_off": "price_1UlSxQSIOeH9eix5RGJexvEq",
+    "sheets_revised": "price_1UlSxRSIOeH9eix5dLFneOt3",
+    "rush_sheets": "price_1UlSxSSIOeH9eix5Zbe4x7kU"
+  },
+  "paymentMethodConfigurationId": "pmc_1UlSxUSIOeH9eix5JfuQI3qG",
+  "portalConfigurationId": "bpc_1UlSxUSIOeH9eix5Bdjm06hK",
+  "updatedAt": "2026-12-11T12:30:26.632Z"
+}

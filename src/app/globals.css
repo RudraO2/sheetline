@@ -1,26 +1,95 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/* Sheetline design tokens. Light theme, one accent (blueprint blue), muted status colors. */
+@theme {
+  --color-canvas: #f6f7f9;
+  --color-surface: #ffffff;
+  --color-sunken: #f1f3f6;
+  --color-line: #e3e6eb;
+  --color-line-strong: #cbd1da;
+  --color-ink: #0e1726;
+  --color-ink-2: #344054;
+  --color-muted: #586274;
+  --color-faint: #8a93a3;
+
+  --color-accent: #1f5fd1;
+  --color-accent-hover: #1a50b2;
+  --color-accent-soft: #edf3fd;
+  --color-accent-line: #c3d5f5;
+
+  --color-ok: #08703f;
+  --color-ok-soft: #ecfbf3;
+  --color-ok-line: #b3e5c9;
+  --color-warn: #9a5306;
+  --color-warn-soft: #fff8eb;
+  --color-warn-line: #f3d6a2;
+  --color-bad: #b42318;
+  --color-bad-soft: #fef3f2;
+  --color-bad-line: #f6c7c1;
+
+  --shadow-card: 0 1px 2px rgb(16 24 40 / 0.04), 0 1px 3px rgb(16 24 40 / 0.06);
+  --shadow-pop: 0 4px 16px rgb(16 24 40 / 0.1), 0 1px 3px rgb(16 24 40 / 0.08);
+
+  --animate-fade-in: fade-in 240ms ease-out;
+  --animate-flash: flash 1600ms ease-out;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, "SFMono-Regular", Menlo, monospace;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@keyframes fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
   }
 }
 
+@keyframes flash {
+  from {
+    background-color: var(--color-accent-soft);
+  }
+  to {
+    background-color: transparent;
+  }
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-feature-settings: "cv11", "ss01";
+}
+
+/* Numbers line up in tables and money columns. */
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+::selection {
+  background: var(--color-accent-soft);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    transition-duration: 1ms !important;
+  }
 }
