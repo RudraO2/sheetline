@@ -141,7 +141,7 @@ export default function Landing() {
 
       <main className="flex-1">
         <section className="border-b border-line bg-canvas">
-          <div className="mx-auto grid max-w-6xl items-center gap-12 px-5 py-14 md:py-20 lg:grid-cols-[1.15fr_0.85fr]">
+          <div className="mx-auto grid max-w-6xl grid-cols-1 items-center gap-12 px-5 py-14 md:py-20 lg:grid-cols-[1.15fr_0.85fr]">
             <div>
               <p className="text-[14px] font-medium text-accent">Takeoffs for drywall and paint subcontractors</p>
               <h1 className="mt-3 text-[38px] leading-[1.06] font-semibold tracking-[-0.02em] text-ink md:text-[52px]">
@@ -177,7 +177,7 @@ export default function Landing() {
               One price per drawing sheet. The sheet number and revision come from the title block, so every line on your bill points at a
               page you can open in your own PDF.
             </p>
-            <ol className="mt-10 grid gap-8 md:grid-cols-3">
+            <ol className="mt-10 grid grid-cols-1 gap-8 md:grid-cols-3">
               {BILL_STEPS.map((s, i) => (
                 <li key={s.title} className="border-t-2 border-ink pt-4">
                   <span className="font-mono text-[12px] text-muted">0{i + 1}</span>
@@ -209,7 +209,7 @@ export default function Landing() {
               US dollars, cards only, for customers outside India. These are the same prices on the Stripe quote you accept before any work
               starts.
             </p>
-            <div className="mt-8 grid gap-6 lg:grid-cols-[1.5fr_1fr]">
+            <div className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-[1.5fr_1fr]">
               <div className="rounded-xl border border-line bg-surface px-5 py-2">
                 <RateTable />
               </div>
@@ -247,7 +247,7 @@ export default function Landing() {
             <p className="mt-2 max-w-2xl text-[16px] text-ink-2">
               Credit follows trust. You start on prepaid sheet credits and move to billing after delivery once you have paid an invoice.
             </p>
-            <div className="mt-10 grid gap-x-8 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="mt-10 grid grid-cols-1 gap-x-8 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
               {TRUST.map((t) => (
                 <div key={t.title}>
                   <h3 className="text-[15px] font-semibold text-ink">{t.title}</h3>
@@ -261,7 +261,7 @@ export default function Landing() {
         <section id="who" className="scroll-mt-16 border-b border-line bg-canvas">
           <div className="mx-auto max-w-6xl px-5 py-16">
             <h2 className="text-[28px] font-semibold tracking-tight text-ink">Who it is for</h2>
-            <div className="mt-8 grid gap-6 md:grid-cols-2">
+            <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-2">
               <div className="rounded-xl border border-line bg-surface p-6">
                 <p className="text-[13px] font-medium text-muted">The customer</p>
                 <h3 className="mt-1 text-[18px] font-semibold text-ink">Drywall and paint subcontractors in the US</h3>

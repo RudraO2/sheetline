@@ -5,6 +5,7 @@ import type { Meter } from "../types";
 import { REVISED_SHEET_CENTS, RUSH_SHEET_CENTS, unitPriceCents } from "../domain/pricing";
 import { stripe, stripeErrorCode, stripeErrorMessage } from "./client";
 import { catalog, METERED_PRICE_IDS, METERS } from "./catalog";
+import { invalidateBilling } from "./cache";
 import { usageInWindow, type WorkspaceRow } from "./store";
 
 export const nowSec = () => Math.floor(Date.now() / 1000);
@@ -102,7 +103,7 @@ export async function listGrants(customerId: string): Promise<Stripe.Billing.Cre
   return out;
 }
 
-function grantCoversAll(g: Stripe.Billing.CreditGrant): boolean {
+export function grantCoversAll(g: Stripe.Billing.CreditGrant): boolean {
   const scope = g.applicability_config?.scope;
   if (!scope) return false;
   if (scope.price_type === "metered") return true;
@@ -165,7 +166,7 @@ export async function createCreditGrant(input: {
   metadata: Record<string, string>;
   idempotencyKey: string;
 }): Promise<Stripe.Billing.CreditGrant> {
-  return stripe().billing.creditGrants.create(
+  const grant = await stripe().billing.creditGrants.create(
     {
       customer: input.customerId,
       name: input.name.slice(0, 100),
@@ -176,6 +177,9 @@ export async function createCreditGrant(input: {
     },
     { idempotencyKey: input.idempotencyKey },
   );
+  // New credits change the billing page (grants, balance, preview): drop this instance's cached Stripe reads.
+  if (input.metadata.workspace_id) invalidateBilling(input.metadata.workspace_id);
+  return grant;
 }
 
 /** Credits still unspent after this period's usage so far: Stripe's available balance minus what our ledger says the period costs. */

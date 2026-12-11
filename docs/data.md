@@ -9,7 +9,7 @@ Code: `src/lib/db/**` (server only), `src/lib/domain/**` (pure, the UI may impor
 - Bad or unknown ids are 404 `not_found` (another workspace's job or sheet is also 404, never 403).
 - Bad bodies are 400 `invalid` with `issues`. Bodies over the limit are 413 `too_large`.
 - Unexpected errors are 500 `server_error`; the detail goes to the server log only. Secrets never reach a response or a log line (`errorText` redacts Stripe keys).
-- "Now" is the customer's Stripe test clock time (`clockNow` in `src/lib/db/deps.ts`), falling back to real time if Stripe cannot be reached. Due times, delivery times and the ledger all use it, so the demo console can move a whole month.
+- "Now" is the customer's Stripe test clock time (`clockNow` in `src/lib/db/deps.ts`), falling back to real time if Stripe cannot be reached. Due times, delivery times and the ledger all use it, so the demo console can move a whole month. Submit, expire and deliver read the clock from Stripe every time; `GET /api/workspace` (display only: the UI's countdown offset) uses the cached copy in `src/lib/stripe/reads.ts`, which Close the month and the reset drop.
 - Stripe and AI calls go through `src/lib/db/deps.ts`. Every call has a timeout and a fallback: a Stripe or AI failure is stored next to the row and the flow keeps going. Nothing in the core API waits on a webhook.
 - Routes that call Stripe or the AI export `maxDuration = 120`. They do not export `runtime`: Cache Components is on in `next.config.ts`, and Next 16 refuses any `runtime` export then, even `"nodejs"` (Node.js is already the default). See `node_modules/next/dist/docs/app/api-reference/file-conventions/route-segment-config/runtime.md`.
 
@@ -36,6 +36,8 @@ Code: `src/lib/db/**` (server only), `src/lib/domain/**` (pure, the UI may impor
 | `GET /api/sheets/[id]` | estimator desk | | `{ sheet, assist, scaleText, page: { width, height } \| null, setFileUrl, pageIndex, previous }`. `previous` is the version a revised sheet replaced. |
 | `POST /api/sheets/[id]/start` | estimator desk | | `{ sheet }`. queued -> in_progress, idempotent. |
 | `POST /api/sheets/[id]/deliver` | estimator desk | `{ quantities: QuantityInput[] }` | `{ delivery, sheet, job: { id, status } }`. The billable moment, see below. |
+
+Stripe-owned routes (`/api/quote/*`, `/api/checkout/*`, `/api/portal`, `/api/billing`, `/api/billing/budget`, `/api/billing/sync`, `/api/demo/*`, `/api/stripe/webhook`) are listed in `docs/stripe.md` section 4.
 
 Views carry a few fields beyond `src/lib/types.ts` (typed in `src/lib/db/views.ts`): SheetView adds `rush`, `submittedAt`, `supersedesSheetId`, `revisionDate`, `addendumNumber`; bill lines add `status` (`billed` / `pending` / `credit` / `free`), `quote` and `addendum`.
 

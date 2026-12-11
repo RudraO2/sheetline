@@ -185,6 +185,12 @@ function InvoiceResult({ result }: { result: CloseMonthResult }) {
           {result.trust.thresholdCapCents ? `, spending cap ${money(result.trust.thresholdCapCents)}` : ""}
         </span>
       </div>
+      {result.trust.tier !== "trusted" && inv && inv.status === "paid" && !inv.amountPaidCents ? (
+        <p className="text-[12px] text-muted">
+          Still Prepaid: free trial credits covered this invoice, and trial credits do not count toward trust. The first invoice paid by card,
+          or with credits from a pack, moves this customer to Trusted.
+        </p>
+      ) : null}
       {result.warnings.length ? (
         <Notice tone="warn" title="Worth knowing">
           <ul className="list-disc space-y-0.5 pl-4">

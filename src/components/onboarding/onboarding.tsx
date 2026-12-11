@@ -163,7 +163,7 @@ function AddressForm({ workspace }: { workspace: WorkspaceView }) {
 
   return (
     <form onSubmit={onSubmit} noValidate className="space-y-4">
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <TextField label="Company" value={d.companyName} onChange={set("companyName")} error={errors.companyName} autoComplete="organization" />
         <TextField label="Contact name" value={d.contactName} onChange={set("contactName")} autoComplete="name" hint="Optional" />
         <TextField
@@ -322,7 +322,7 @@ function PaymentStep({ workspace, locked }: { workspace: WorkspaceView; locked: 
           Prepaid sheet credits available now: <span className="font-mono font-medium">{billing ? money(billing.credits.availableCents) : "–"}</span>.
         </Notice>
       ) : null}
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <div className="flex flex-col rounded-lg border border-line p-4">
           <div className="flex items-center gap-2 text-ink">
             <CreditCard className="size-4 text-accent" aria-hidden />
@@ -415,7 +415,7 @@ export function Onboarding() {
           ) : null
         }
       />
-      <div className="grid max-w-4xl gap-6">
+      <div className="grid max-w-4xl grid-cols-1 gap-6">
         <StepCard
           n={1}
           title="Company and billing address"

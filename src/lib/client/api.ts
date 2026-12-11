@@ -128,8 +128,15 @@ export function normalizeBilling(json: unknown): BillingView {
       triggered: budget.triggered ?? false,
     },
     events: arr(raw.events),
+    // Extra fields the Stripe route already sends (docs/requests.md asks Lead to type them on BillingView).
+    ...({ trust: (raw as { trust?: unknown }).trust ?? null, clockNow: (raw as { clockNow?: unknown }).clockNow ?? null } as object),
   };
 }
+
+/** Trust rule as the billing answer gives it: `paidInvoices` is the count that moves the tier (pack receipts excluded). */
+export type BillingTrust = { tier?: string; paidInvoices?: number; capCents?: number | null; rule?: string | null };
+export const billingTrust = (b: BillingView | undefined): BillingTrust | null =>
+  ((b as (BillingView & { trust?: BillingTrust | null }) | undefined)?.trust ?? null);
 
 export const getBilling = async () => normalizeBilling(await call("GET", "/api/billing"));
 

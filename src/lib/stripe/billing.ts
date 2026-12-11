@@ -6,25 +6,18 @@ import type Stripe from "stripe";
 import type { BillingView } from "../types";
 import { METER_LABELS } from "../domain/pricing";
 import { stripe, stripeErrorMessage } from "./client";
-import { METERS, meterForPrice } from "./catalog";
+import { METERED_PRICE_IDS, METERS, meterForPrice } from "./catalog";
 import { archiveAlert, createAlert } from "./alerts";
-import { BILLING_TTL_MS, billingCache, invalidateBilling, lastEventPull } from "./cache";
-import {
-  availableAfterUsage,
-  clockNowSec,
-  ledgerTotals,
-  listGrants,
-  retrieveSubscription,
-  stripeMeterTotals,
-  subscriptionPeriod,
-} from "./core";
+import type { Meter } from "../types";
+import { BILLING_TTL_MS, background, billingCache, currentGeneration, invalidateBilling, lastEventPull, stillCurrent, swr } from "./cache";
+import { grantCoversAll, ledgerCostCents, ledgerTotals, listGrants, stripeMeterTotals } from "./core";
 import { creditsApplied, linePriceId, usd } from "./format";
-import { alertTriggers, invoicesForWorkspace, recentEvents, updateWorkspace, type WorkspaceRow } from "./store";
+import { cachedClock, cachedSubscription, livePeriod, LIVE_SUBSCRIPTION } from "./reads";
+import { alertTriggers, invoicesForWorkspace, recentEvents, updateWorkspace, type InvoiceRow, type WorkspaceRow } from "./store";
 import { pullEventsForWorkspace, reconcileTrust, upsertInvoice } from "./sync";
 
 const iso = (sec: number | null | undefined) => (sec ? new Date(sec * 1000).toISOString() : null);
 const idOf = (x: string | { id: string } | null | undefined) => (x ? (typeof x === "string" ? x : x.id) : null);
-const LIVE_SUBSCRIPTION = new Set(["active", "trialing", "past_due", "unpaid", "incomplete"]);
 
 export type InvoiceView = BillingView["invoices"][number] & {
   billingReason: string | null;
@@ -50,24 +43,50 @@ export type BillingViewFull = BillingView & {
   trust: { tier: BillingView["tier"]; paidInvoices: number; capCents: number | null; rule: string };
   budgetMeter: "sheets_taken_off";
   warnings: string[];
+  /** Optional Stripe data still loading on this (cold) read: "invoice preview", "Stripe meter totals", "invoices". The next poll has it. */
+  pending: string[];
 };
 
 export const TRUST_RULE =
   "Trusted after the first monthly invoice paid with real money: a card charge, or prepaid sheet credits bought in a pack. Free trial credits do not count.";
 
-// ---------- small in-memory cache: several components ask for /api/billing at once ----------
+// ---------- caching rules (see cache.ts) ----------
 
 export { invalidateBilling };
 
+/** Stripe reads behind the billing page and how long each is kept. Optional ones never hold the answer back for long. */
+const TTL = { credits: 20_000, invoices: 30_000, preview: 15_000, meters: 15_000 };
+/** On a cold read, optional Stripe data (preview, meter totals, Stripe's invoice list) gets this long, then the page answers
+ * without it (listed in `pending`) and the next poll has it. */
+const OPTIONAL_WAIT_MS = 1200;
+/** Event feed pull from the Events API (one page takes 4-16 s here): never inside a request; at most this often. */
+const FEED_PULL_EVERY_MS = () => (process.env.STRIPE_WEBHOOK_SECRET ? 300_000 : 30_000);
+const FEED_PULL_BUDGET_MS = 20_000;
+
 export function getBillingView(ws: WorkspaceRow, opts: { fresh?: boolean } = {}): Promise<BillingViewFull> {
+  if (opts.fresh) invalidateBilling(ws.id);
   const hit = billingCache.get(ws.id);
   if (!opts.fresh && hit && Date.now() - hit.at < BILLING_TTL_MS) return hit.promise as Promise<BillingViewFull>;
-  const promise = buildBillingView(ws).catch((err) => {
+  const promise = buildBillingView(ws, { waitAll: !!opts.fresh }).catch((err) => {
     billingCache.delete(ws.id);
     throw err;
   });
   billingCache.set(ws.id, { at: Date.now(), promise });
   return promise;
+}
+
+const feedPulls = new Set<string>();
+
+/** Copies new Stripe events into the feed table in the background (webhooks also write them), throttled per workspace. */
+export function refreshEventFeed(ws: WorkspaceRow): void {
+  if (!ws.stripe_customer_id || feedPulls.has(ws.id)) return;
+  if (Date.now() - (lastEventPull.get(ws.id) ?? 0) < FEED_PULL_EVERY_MS()) return;
+  lastEventPull.set(ws.id, Date.now());
+  feedPulls.add(ws.id);
+  background(
+    "event feed pull",
+    pullEventsForWorkspace(ws, { deadlineMs: Date.now() + FEED_PULL_BUDGET_MS }).finally(() => feedPulls.delete(ws.id)),
+  );
 }
 
 async function mapLimit<T, R>(items: T[], limit: number, fn: (t: T) => Promise<R>): Promise<R[]> {
@@ -129,20 +148,182 @@ function invoiceView(inv: Stripe.Invoice, notes: Stripe.CreditNote[]): InvoiceVi
   };
 }
 
-async function buildBillingView(ws: WorkspaceRow): Promise<BillingViewFull> {
+type RowLines = { number?: string | null; subtotal?: number; credits_applied?: number; paid_at?: string | null; kind?: string | null; packs?: string | null };
+
+/** The same view from our invoices table (filled by webhooks, month close and this page), used until Stripe's list is in. */
+function invoiceViewFromRow(r: InvoiceRow): InvoiceView {
+  const l = (r.lines && typeof r.lines === "object" ? r.lines : {}) as RowLines;
+  const periodEndSec = r.period_end ? Math.floor(Date.parse(r.period_end) / 1000) : 0;
+  return {
+    id: r.id,
+    number: l.number ?? null,
+    status: r.status ?? "draft",
+    totalCents: r.total ?? 0,
+    amountPaidCents: r.amount_paid ?? 0,
+    hostedUrl: r.hosted_invoice_url,
+    pdfUrl: r.invoice_pdf,
+    periodStart: r.period_start,
+    periodEnd: r.period_end,
+    creditNotes: [],
+    billingReason: r.billing_reason,
+    label: invoiceTitle({
+      billing_reason: (r.billing_reason ?? null) as Stripe.Invoice["billing_reason"],
+      period_end: periodEndSec,
+      metadata: l.kind ? { kind: l.kind, packs: l.packs ?? "1" } : null,
+    }),
+    subtotalCents: l.subtotal ?? r.total ?? 0,
+    creditsAppliedCents: l.credits_applied ?? 0,
+    amountDueCents: r.amount_due ?? 0,
+    createdAt: r.created_at,
+    paidAt: l.paid_at ?? null,
+  };
+}
+
+const hiddenInvoice = (billingReason: string | null | undefined, total: number | null | undefined) =>
+  billingReason === "subscription_create" && (total ?? 0) === 0;
+
+// ---------- cached Stripe loaders (one per piece of the page) ----------
+
+type CreditsSnapshot = { grants: Stripe.Billing.CreditGrant[]; available: number; ledger: number; remaining: Record<string, number | null> };
+
+/**
+ * Grants and Stripe's available balance. The total is the three-price scope summary plus one summary per grant scoped to a
+ * single price (see core.creditBalanceCents); the per-grant summaries also give each grant's remaining amount for the table.
+ */
+function cachedCredits(ws: WorkspaceRow, cust: string): Promise<CreditsSnapshot | undefined> {
+  return swr<CreditsSnapshot>(ws.id, `credits:${cust}`, { ttlMs: TTL.credits }, async () => {
+    const s = stripe();
+    const [grants, main] = await Promise.all([
+      listGrants(cust),
+      s.billing.creditBalanceSummaries.retrieve({
+        customer: cust,
+        filter: { type: "applicability_scope", applicability_scope: { prices: METERED_PRICE_IDS.map((id) => ({ id })) } },
+      }),
+    ]);
+    const usable = grants.filter((g) => !g.voided_at && g.amount.monetary?.currency === "usd");
+    const perGrant = await mapLimit(usable, 6, async (g) => {
+      const sum = await s.billing.creditBalanceSummaries
+        .retrieve({ customer: cust, filter: { type: "credit_grant", credit_grant: g.id } })
+        .catch(() => null);
+      const b = sum?.balances.find((x) => (x.available_balance.monetary?.currency ?? "usd") === "usd");
+      return {
+        id: g.id,
+        coversAll: grantCoversAll(g),
+        available: b ? (b.available_balance.monetary?.value ?? 0) : null,
+        ledger: b ? (b.ledger_balance.monetary?.value ?? 0) : null,
+      };
+    });
+    let available = 0;
+    let ledger = 0;
+    for (const b of main.balances ?? []) {
+      if ((b.available_balance.monetary?.currency ?? "usd") !== "usd") continue;
+      available += b.available_balance.monetary?.value ?? 0;
+      ledger += b.ledger_balance.monetary?.value ?? 0;
+    }
+    for (const g of perGrant) {
+      if (g.coversAll) continue;
+      available += g.available ?? 0;
+      ledger += g.ledger ?? 0;
+    }
+    return { grants, available, ledger, remaining: Object.fromEntries(perGrant.map((g) => [g.id, g.available])) };
+  });
+}
+
+type InvoicesSnapshot = { invoices: Stripe.Invoice[]; notes: Stripe.CreditNote[] };
+
+/** Paid subscription invoices whose paid/promotional credit split is not stored yet: the trust count still has to see them. */
+function trustPending(rows: InvoiceRow[]): boolean {
+  return rows.some((r) => {
+    const l = (r.lines && typeof r.lines === "object" ? r.lines : {}) as { credits_applied?: number; paid_credits_cents?: number };
+    return (
+      r.status === "paid" &&
+      !!r.billing_reason?.startsWith("subscription") &&
+      (r.amount_paid ?? 0) === 0 &&
+      (l.credits_applied ?? 0) > 0 &&
+      l.paid_credits_cents === undefined
+    );
+  });
+}
+
+/**
+ * Stripe's invoice list and credit notes. Loading it also works as a pull sync: new or changed invoices are copied to our
+ * table and the trust tier is recounted (so the tier is right before the webhook endpoint exists).
+ */
+function cachedInvoices(ws: WorkspaceRow, cust: string, waitMs?: number): Promise<InvoicesSnapshot | undefined> {
+  const gen = currentGeneration(ws.id);
+  return swr<InvoicesSnapshot>(ws.id, `invoices:${cust}`, { ttlMs: TTL.invoices, waitMs }, async () => {
+    const s = stripe();
+    const [list, notes, rows] = await Promise.all([
+      s.invoices.list({ customer: cust, limit: 12 }),
+      s.creditNotes.list({ customer: cust, limit: 100 }),
+      invoicesForWorkspace(ws.id),
+    ]);
+    const invoices = list.data.filter((i) => !hiddenInvoice(i.billing_reason, i.total));
+    // A reset (new customer) since this load started: do not write the old customer's invoices back.
+    if (stillCurrent(ws.id, gen)) {
+      const known = new Map(rows.map((r) => [r.id, r]));
+      const changed = invoices.filter((i) => {
+        const row = i.id ? known.get(i.id) : undefined;
+        return !row || row.status !== i.status || row.amount_paid !== i.amount_paid || row.total !== i.total;
+      });
+      await Promise.all(changed.map((i) => upsertInvoice(ws, i, { trust: false })));
+      if (changed.some((i) => i.status === "paid") || trustPending(rows)) {
+        await reconcileTrust(ws, (await cachedSubscription(ws).catch(() => null)) ?? null);
+      }
+    }
+    return { invoices, notes: notes.data };
+  });
+}
+
+type PreviewView = NonNullable<BillingView["preview"]>;
+
+/** Stripe's preview of this month's invoice (credits applied), or null without a live subscription. */
+function cachedPreview(ws: WorkspaceRow, waitMs?: number): Promise<PreviewView | null | undefined> {
+  return swr<PreviewView | null>(ws.id, `preview:${ws.stripe_subscription_id}`, { ttlMs: TTL.preview, waitMs }, async () => {
+    const sub = await cachedSubscription(ws);
+    if (!sub || !LIVE_SUBSCRIPTION.has(sub.status)) return null;
+    const p = await stripe().invoices.createPreview({ subscription: sub.id });
+    return {
+      totalCents: p.total,
+      subtotalCents: p.subtotal,
+      creditsAppliedCents: creditsApplied(p),
+      lines: p.lines.data
+        .filter((l) => l.amount !== 0 || (l.quantity ?? 0) > 0)
+        .map((l) => ({ description: previewLineText(l), quantity: l.quantity ?? null, amountCents: l.amount })),
+    };
+  });
+}
+
+/** Stripe's meter event summaries for this period (lag about a minute behind delivered sheets). */
+function cachedMeterTotals(ws: WorkspaceRow, cust: string, waitMs?: number): Promise<Record<Meter, number> | null | undefined> {
+  return swr<Record<Meter, number> | null>(ws.id, `meters:${ws.stripe_subscription_id}`, { ttlMs: TTL.meters, waitMs }, async () => {
+    const period = livePeriod(await cachedSubscription(ws));
+    return period ? stripeMeterTotals(cust, period) : null;
+  });
+}
+
+// ---------- the billing view ----------
+
+async function buildBillingView(ws: WorkspaceRow, opts: { waitAll: boolean }): Promise<BillingViewFull> {
   const warnings: string[] = [];
+  const pending: string[] = [];
   const soft = <T>(label: string, p: Promise<T>): Promise<T | null> =>
     p.catch((err) => {
       warnings.push(`${label}: ${stripeErrorMessage(err)}`);
       return null;
     });
+  /** Optional data: undefined means "still loading" (the page answers without it; the next poll has it). */
+  const optional = <T>(label: string, p: Promise<T | undefined>): Promise<T | null> =>
+    soft(label, p).then((v) => {
+      if (v === undefined) {
+        pending.push(label);
+        return null;
+      }
+      return v;
+    });
+  const waitMs = opts.waitAll ? undefined : OPTIONAL_WAIT_MS;
   const cust = ws.stripe_customer_id;
-
-  // Event feed: copy recent Stripe events at most every 15 s per workspace (webhooks also write them).
-  if (cust && Date.now() - (lastEventPull.get(ws.id) ?? 0) > 15_000) {
-    lastEventPull.set(ws.id, Date.now());
-    await soft("event feed", pullEventsForWorkspace(ws));
-  }
+  refreshEventFeed(ws);
 
   const base = {
     tier: ws.tier,
@@ -169,64 +350,47 @@ async function buildBillingView(ws: WorkspaceRow): Promise<BillingViewFull> {
       stripeAvailableCents: 0,
       accruedCents: 0,
       warnings: ["Billing is not set up for this workspace yet."],
+      pending,
     };
   }
 
-  const s = stripe();
-  const [sub, clockSec, grantsRaw, invoicesRes, notesRes, events, dbInvoices, triggers] = await Promise.all([
-    soft("subscription", retrieveSubscription(ws.stripe_subscription_id)),
-    clockNowSec(ws.stripe_test_clock_id),
-    soft("credit grants", listGrants(cust)),
-    soft("invoices", s.invoices.list({ customer: cust, limit: 12 })),
-    soft("credit notes", s.creditNotes.list({ customer: cust, limit: 100 })),
+  // Everything starts at once. Cached pieces answer at once; the ledger waits only for the (usually cached) subscription.
+  const subP = soft("subscription", cachedSubscription(ws).then((v) => v ?? null));
+  const ledgerP = subP.then((sub) => ledgerTotals(ws.id, livePeriod(sub)));
+  const [sub, clock, credits, ledger, events, dbInvoices, triggers, stripeInvoices, preview, stripeTotals] = await Promise.all([
+    subP,
+    soft("test clock", cachedClock(ws).then((v) => v ?? null)),
+    soft("credit grants", cachedCredits(ws, cust)),
+    ledgerP,
     soft("events", recentEvents(ws.id, 25)),
     soft("invoice rows", invoicesForWorkspace(ws.id)),
     ws.stripe_alert_id ? soft("alert events", alertTriggers(ws.id)) : Promise.resolve([]),
+    optional("invoices", cachedInvoices(ws, cust, waitMs)),
+    ws.stripe_subscription_id ? optional("invoice preview", cachedPreview(ws, waitMs)) : Promise.resolve(null),
+    ws.stripe_subscription_id ? optional("Stripe meter totals", cachedMeterTotals(ws, cust, waitMs)) : Promise.resolve(null),
   ]);
-  const grants = grantsRaw ?? [];
-  const liveSub = sub && LIVE_SUBSCRIPTION.has(sub.status) ? sub : null;
-  const period = subscriptionPeriod(liveSub);
-
-  const usableGrants = grants.filter((g) => !g.voided_at && g.amount.monetary?.currency === "usd");
-  const [available, ledger, stripeTotals, preview, perGrant] = await Promise.all([
-    soft("credit balance", availableAfterUsage(ws, { grants, period })),
-    ledgerTotals(ws.id, period),
-    period ? soft("meter summaries", stripeMeterTotals(cust, period)) : Promise.resolve(null),
-    liveSub ? soft("invoice preview", s.invoices.createPreview({ subscription: liveSub.id })) : Promise.resolve(null),
-    mapLimit(usableGrants, 4, async (g) => {
-      const sum = await s.billing.creditBalanceSummaries
-        .retrieve({ customer: cust, filter: { type: "credit_grant", credit_grant: g.id } })
-        .catch(() => null);
-      const b = sum?.balances.find((x) => (x.available_balance.monetary?.currency ?? "usd") === "usd");
-      return [g.id, b ? (b.available_balance.monetary?.value ?? 0) : null] as const;
-    }),
-  ]);
-  const remaining = new Map(perGrant);
-
-  // Copy new or changed invoices into our table (trust tier and Data's period start read it).
-  const known = new Map((dbInvoices ?? []).map((r) => [r.id, r]));
-  const invoices = (invoicesRes?.data ?? []).filter((i) => !(i.billing_reason === "subscription_create" && i.total === 0));
-  const changed = invoices.filter((i) => {
-    const row = i.id ? known.get(i.id) : undefined;
-    return !row || row.status !== i.status || row.amount_paid !== i.amount_paid || row.total !== i.total;
-  });
-  await Promise.all(changed.map((i) => soft(`invoice ${i.id}`, upsertInvoice(ws, i, { trust: false }))));
-  if (changed.some((i) => i.status === "paid")) await soft("trust", reconcileTrust(ws, liveSub));
+  const period = livePeriod(sub);
+  const clockSec = clock ? clock.frozen_time : Math.floor(Date.now() / 1000);
 
   const notesByInvoice = new Map<string, Stripe.CreditNote[]>();
-  for (const cn of notesRes?.data ?? []) {
+  for (const cn of stripeInvoices?.notes ?? []) {
     const invId = idOf(cn.invoice as string | { id: string });
     if (!invId) continue;
     notesByInvoice.set(invId, [...(notesByInvoice.get(invId) ?? []), cn]);
   }
+  const invoices: InvoiceView[] = stripeInvoices
+    ? stripeInvoices.invoices.map((i) => invoiceView(i, notesByInvoice.get(i.id ?? "") ?? []))
+    : (dbInvoices ?? []).filter((r) => !hiddenInvoice(r.billing_reason, r.total)).map(invoiceViewFromRow);
 
+  const stripeAvailableCents = credits?.available ?? 0;
+  const accruedCents = period ? ledgerCostCents(ledger) : 0;
   const used = ledger.sheets_taken_off;
   const myTriggers = (triggers ?? []).filter((t) => t.alertId && t.alertId === ws.stripe_alert_id);
   const budgetSheets = ws.budget_sheets;
 
   return {
     ...base,
-    // Copying invoices above can move the trust tier (reconcileTrust updates ws in place), so read it again here.
+    // Copying invoices can move the trust tier (reconcileTrust updates ws in place), so read it again here.
     tier: ws.tier,
     thresholdCapCents: ws.threshold_cap_cents,
     trust: { tier: ws.tier, paidInvoices: ws.paid_invoices, capCents: ws.threshold_cap_cents, rule: TRUST_RULE },
@@ -235,11 +399,11 @@ async function buildBillingView(ws: WorkspaceRow): Promise<BillingViewFull> {
     usage: METERS.map((m) => ({ meter: m, label: METER_LABELS[m], quantity: ledger[m] })),
     stripeUsage: stripeTotals ? METERS.map((m) => ({ meter: m, quantity: stripeTotals[m] })) : null,
     credits: {
-      availableCents: available?.availableCents ?? 0,
-      ledgerCents: available?.ledgerCents ?? 0,
-      stripeAvailableCents: available?.stripeAvailableCents ?? 0,
-      accruedCents: available?.accruedCents ?? 0,
-      grants: grants
+      availableCents: Math.max(0, stripeAvailableCents - accruedCents),
+      ledgerCents: credits?.ledger ?? 0,
+      stripeAvailableCents,
+      accruedCents,
+      grants: (credits?.grants ?? [])
         .filter((g) => !g.voided_at)
         .sort((a, b) => b.created - a.created)
         .map((g) => ({
@@ -247,21 +411,12 @@ async function buildBillingView(ws: WorkspaceRow): Promise<BillingViewFull> {
           name: g.name ?? "Credit grant",
           category: g.category,
           amountCents: g.amount.monetary?.value ?? 0,
-          remainingCents: remaining.get(g.id) ?? null,
+          remainingCents: credits?.remaining[g.id] ?? null,
           expiresAt: iso(g.expires_at),
         })),
     },
-    preview: preview
-      ? {
-          totalCents: preview.total,
-          subtotalCents: preview.subtotal,
-          creditsAppliedCents: creditsApplied(preview),
-          lines: preview.lines.data
-            .filter((l) => l.amount !== 0 || (l.quantity ?? 0) > 0)
-            .map((l) => ({ description: previewLineText(l), quantity: l.quantity ?? null, amountCents: l.amount })),
-        }
-      : null,
-    invoices: invoices.map((i) => invoiceView(i, notesByInvoice.get(i.id ?? "") ?? [])),
+    preview: preview ?? null,
+    invoices,
     budget: {
       sheets: budgetSheets,
       alertId: ws.stripe_alert_id,
@@ -270,9 +425,10 @@ async function buildBillingView(ws: WorkspaceRow): Promise<BillingViewFull> {
     },
     events: events ?? [],
     subscription: sub ? { id: sub.id, status: sub.status } : null,
-    stripeAvailableCents: available?.stripeAvailableCents ?? 0,
-    accruedCents: available?.accruedCents ?? 0,
+    stripeAvailableCents,
+    accruedCents,
     warnings,
+    pending,
   };
 }
 

@@ -9,6 +9,7 @@ import { stripe, stripeErrorMessage } from "./client";
 import { METERS, meterForPrice } from "./catalog";
 import { archiveAlert } from "./alerts";
 import { invalidateBilling } from "./cache";
+import { cachedClock, cachedSubscription } from "./reads";
 import { emptyTotals, retrieveClock, retrieveSubscription, sleep, subscriptionPeriod, waitForClockReady, type Period } from "./core";
 import { creditsApplied, fmtDateTime, linePriceId } from "./format";
 import { deleteClockQuietly } from "./housekeeping";
@@ -88,9 +89,12 @@ export type ClockStatus = {
 };
 
 export async function clockStatus(ws: WorkspaceRow): Promise<ClockStatus> {
+  // Cached reads (reads.ts): the clock only moves when Close the month advances it, which drops the cache.
   const [clock, sub, rows] = await Promise.all([
-    retrieveClock(ws.stripe_test_clock_id),
-    retrieveSubscription(ws.stripe_subscription_id).catch(() => null),
+    cachedClock(ws).then((c) => c ?? null),
+    cachedSubscription(ws)
+      .then((x) => x ?? null)
+      .catch(() => null),
     invoicesForWorkspace(ws.id).catch(() => []),
   ]);
   const live = sub && LIVE_SUBSCRIPTION.has(sub.status) ? sub : null;
@@ -248,6 +252,7 @@ async function closeMonthLocked(
   }
   const target = Math.max(period.end + FINALIZE_DELAY_SEC, clock.frozen_time + 60);
   await stripe().testHelpers.testClocks.advance(clock.id, { frozen_time: target });
+  invalidateBilling(ws.id); // pages polling meanwhile see the clock moving
   mark("Test clock moving", `to ${fmtDateTime(target)}`);
   clock = await waitForClockReady(clock.id, deadline - 25_000);
   if (clock.status !== "ready") {
@@ -297,7 +302,7 @@ async function closeMonthLocked(
   const synced = inv ? await syncAfterMonthClose(ws.id, inv) : await syncWorkspaceFromStripe(ws.id);
   for (const e of synced.errors) warnings.push(`Sync: ${e}`);
   invalidateBilling(ws.id);
-  mark("App updated from Stripe", `${synced.eventsAdded} new events in the feed`);
+  mark("App updated from Stripe", "invoice, credits and trust tier saved; the event feed fills in within a minute");
   const fresh = synced.workspace ?? ws;
   const status = await clockStatus(fresh);
   return finish(status, inv, fresh, true);

@@ -1,11 +1,30 @@
 "use client";
-import { useId, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import type { DiffBox, SheetChange } from "@/lib/types";
 import { drawingOnly, unionBox } from "@/lib/client/image";
 import { cn } from "@/lib/client/cn";
 import { Segmented } from "@/components/ui/tabs";
 
 type Mode = "swipe" | "old" | "new" | "side";
+type LoadState = "loading" | "ready" | "error";
+
+/** Load state of a drawing URL. A full 2400 px render can take many seconds on a slow connection. */
+function useImageState(url: string | null): LoadState {
+  const [state, setState] = useState<{ url: string | null; status: LoadState }>({ url: null, status: "ready" });
+  useEffect(() => {
+    if (!url) return;
+    let alive = true;
+    const img = new Image();
+    img.onload = () => alive && setState({ url, status: "ready" });
+    img.onerror = () => alive && setState({ url, status: "error" });
+    img.src = url;
+    return () => {
+      alive = false;
+    };
+  }, [url]);
+  if (!url) return "ready";
+  return state.url === url ? state.status : "loading";
+}
 type Zoom = "change" | "sheet";
 
 const CHANGE_STROKE = "#c2410c";
@@ -90,6 +109,10 @@ export function SheetCompare({
   const vb = zoom === "change" && focus ? focus : full;
   const stroke = Math.max(2, vb.w / 400);
   const effectiveMode: Mode = !oldUrl && mode !== "new" ? "new" : mode;
+  const oldState = useImageState(oldUrl);
+  const newState = useImageState(newUrl);
+  const loadingImages = oldState === "loading" || newState === "loading";
+  const failedImages = oldState === "error" || newState === "error";
 
   const image = (url: string | null) =>
     url ? <image href={url} x={0} y={0} width={W} height={H} preserveAspectRatio="xMidYMin meet" /> : null;
@@ -179,6 +202,14 @@ export function SheetCompare({
             )}
             <Boxes boxes={boxes} show={showBoxes} strokeWidth={stroke} />
           </Frame>
+          {loadingImages ? (
+            <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center">
+              <span className="inline-flex items-center gap-2 rounded-full border border-line bg-surface/95 px-3 py-1 text-[12px] text-ink-2 shadow-pop">
+                <span className="size-3 animate-spin rounded-full border-2 border-line border-t-accent" aria-hidden />
+                Loading the full-size drawings
+              </span>
+            </div>
+          ) : null}
           {effectiveMode === "swipe" ? (
             <>
               <span className="pointer-events-none absolute top-2 left-2 rounded bg-ink/80 px-1.5 py-0.5 text-[11px] font-medium text-white">
@@ -206,6 +237,8 @@ export function SheetCompare({
           {boxes.length
             ? `${boxes.length} changed ${boxes.length === 1 ? "region" : "regions"} outlined`
             : "No changed pixels found between the two versions"}
+          {loadingImages ? <span className="ml-2 text-ink-2">Loading the drawings…</span> : null}
+          {failedImages ? <span className="ml-2 text-bad">A drawing did not load. Reload the page to try again.</span> : null}
         </span>
         <span className="font-mono tabular">
           {W} × {H} px

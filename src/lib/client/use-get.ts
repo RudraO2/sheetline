@@ -3,6 +3,7 @@
 // Keeps the last good data while refreshing (no flicker), supports polling and manual revalidation after a mutation.
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { ApiError, call } from "./api";
+import { stabilizeSignedUrls } from "./signed-urls";
 
 export type Snapshot<T> = {
   data: T | undefined;
@@ -40,7 +41,7 @@ export function revalidate(key: string): Promise<void> {
   patch(key, { validating: true });
   e.inflight = call("GET", key)
     .then(
-      (data) => patch(key, { data, error: undefined, loading: false, validating: false, updatedAt: Date.now() }),
+      (data) => patch(key, { data: stabilizeSignedUrls(data), error: undefined, loading: false, validating: false, updatedAt: Date.now() }),
       (err: unknown) =>
         patch(key, {
           error: err instanceof ApiError ? err : new ApiError(err instanceof Error ? err.message : String(err), 0, null),

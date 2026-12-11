@@ -2,7 +2,7 @@
 import { useState, type FormEvent } from "react";
 import { ArrowUpRight, Check, CreditCard, Download, Plus } from "lucide-react";
 import type { BillingView, Meter, WorkspaceView } from "@/lib/types";
-import { errorMessage, openPortal, setBudget, startPackCheckout } from "@/lib/client/api";
+import { billingTrust, errorMessage, openPortal, setBudget, startPackCheckout } from "@/lib/client/api";
 import { revalidate } from "@/lib/client/use-get";
 import { useBilling, useWorkspace } from "@/lib/client/hooks";
 import { dateOnly, dateTime, meterLabel, money, period, plural } from "@/lib/client/format";
@@ -58,7 +58,9 @@ function useBillingActions() {
 // ---------- Tier and spending cap ----------
 
 function TierCard({ billing, workspace }: { billing: BillingView; workspace: WorkspaceView | undefined }) {
-  const paid = workspace?.paidInvoices ?? billing.invoices.filter((i) => i.status === "paid").length;
+  const trust = billingTrust(billing);
+  // trust.paidInvoices counts only invoices paid with real money (card or pack credits); pack receipts do not move the tier.
+  const paid = trust?.paidInvoices ?? workspace?.paidInvoices ?? billing.invoices.filter((i) => i.status === "paid").length;
   const trusted = billing.tier === "trusted";
   const cap = billing.thresholdCapCents ?? (trusted ? TRUSTED_CAP_START_CENTS : null);
   const steps = [
@@ -66,7 +68,7 @@ function TierCard({ billing, workspace }: { billing: BillingView; workspace: Wor
     {
       key: "trusted",
       title: `Trusted, ${money(TRUSTED_CAP_START_CENTS)} cap`,
-      detail: "After your first paid invoice.",
+      detail: "After your first invoice paid by card or pack credits.",
       done: trusted,
       current: trusted && paid < CAP_RAISE_AFTER,
     },
@@ -88,7 +90,7 @@ function TierCard({ billing, workspace }: { billing: BillingView; workspace: Wor
         }
         description={`Billing period ${period(billing.period.start, billing.period.end)}. ${plural(paid, "paid invoice")} so far.`}
       />
-      <div className="grid gap-6 px-5 py-5 lg:grid-cols-[1.2fr_1fr]">
+      <div className="grid grid-cols-1 gap-6 px-5 py-5 lg:grid-cols-[1.2fr_1fr]">
         <div className="space-y-3 text-[13px] leading-relaxed text-ink-2">
           {trusted ? (
             <>
@@ -117,6 +119,7 @@ function TierCard({ billing, workspace }: { billing: BillingView; workspace: Wor
                 After your first paid invoice you move to <strong className="font-semibold text-ink">Trusted</strong>: billed after delivery,
                 with a spending cap of {money(TRUSTED_CAP_START_CENTS)} a month.
               </p>
+              {trust?.rule ? <p className="text-[12px] text-muted">{trust.rule}</p> : null}
             </>
           )}
         </div>
@@ -239,7 +242,9 @@ function BillSoFarCard({ billing }: { billing: BillingView }) {
                 <li key={i} className="flex justify-between gap-4">
                   <span className="text-ink-2">
                     {l.description}
-                    {l.quantity != null && l.quantity > 0 ? <span className="ml-1.5 font-mono text-[12px] text-muted">× {l.quantity}</span> : null}
+                    {l.quantity != null && l.quantity > 0 && !/\d+\s*[x×]\s*\$/.test(l.description ?? "") ? (
+                      <span className="ml-1.5 font-mono text-[12px] text-muted">× {l.quantity}</span>
+                    ) : null}
                   </span>
                   <span className="font-mono whitespace-nowrap tabular">{money(l.amountCents)}</span>
                 </li>
@@ -518,9 +523,9 @@ function estimateFor(sheets: number) {
 
 function BillingSkeleton() {
   return (
-    <div className="grid gap-6">
+    <div className="grid grid-cols-1 gap-6">
       <Skeleton className="h-44" />
-      <div className="grid gap-6 xl:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
         <TableSkeleton rows={3} />
         <TableSkeleton rows={3} />
       </div>
@@ -568,7 +573,7 @@ export function Billing() {
           <ErrorState title="Billing could not be loaded" message={errorMessage(error)} onRetry={refresh} />
         </Card>
       ) : (
-        <div className="grid gap-6">
+        <div className="grid grid-cols-1 gap-6">
           {error ? (
             <Notice tone="warn">
               Showing billing from {updatedAt ? dateTime(updatedAt) : "earlier"}. The latest refresh failed: {errorMessage(error)}
@@ -593,13 +598,13 @@ export function Billing() {
             </Card>
           </div>
           <TierCard billing={billing} workspace={workspace} />
-          <div className="grid gap-6 xl:grid-cols-[1.35fr_1fr]">
+          <div className="grid grid-cols-1 gap-6 xl:grid-cols-[1.35fr_1fr]">
             <UsageCard billing={billing} />
             <BillSoFarCard billing={billing} />
           </div>
           <CreditsCard billing={billing} actions={actions} />
           <InvoicesCard billing={billing} />
-          <div className="grid gap-6 xl:grid-cols-[1fr_1.2fr]">
+          <div className="grid grid-cols-1 gap-6 xl:grid-cols-[1fr_1.2fr]">
             <BudgetCard key={billing.budget.alertId ?? "none"} billing={billing} />
             <Card>
               <CardHeader

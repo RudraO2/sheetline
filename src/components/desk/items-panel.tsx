@@ -35,8 +35,8 @@ function SourceChip({ item }: { item: TakeoffItem }) {
     );
   if (item.source === "ai")
     return (
-      <Chip tone="warn" title="Number the AI read from the sheet text. Check it against the drawing before delivering.">
-        Read by AI
+      <Chip tone="warn" title="Number read from the sheet text (by the AI model or by our counting rules). Check it against the drawing before delivering.">
+        Read from sheet text
       </Chip>
     );
   return <Chip title="Entered by the estimator">Estimator</Chip>;

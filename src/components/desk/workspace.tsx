@@ -9,7 +9,7 @@ import { errorMessage, startSheet, type DeliveryResult, type DeskSheetDetail } f
 import { useDeskQueue, useDeskSheet, useWorkspace } from "@/lib/client/hooks";
 import { revalidatePrefix } from "@/lib/client/use-get";
 import { drawingOnly } from "@/lib/client/image";
-import { dateTime, disciplineLabel, money, plural, qty, sheetLabel } from "@/lib/client/format";
+import { dateOnly, dateTime, disciplineLabel, money, plural, qty, sheetLabel } from "@/lib/client/format";
 import { findText, openPage, pageSize, pageTextOf, renderFullPage, type PdfPage, type TextHit } from "@/lib/client/pdf-view";
 import {
   deliveryLines,
@@ -489,7 +489,7 @@ function Workspace({ detail, refresh }: { detail: Detail; refresh: () => Promise
   );
 
   return (
-    <div className="flex flex-1 flex-col lg:h-[calc(100dvh-57px)] lg:min-h-[500px]">
+    <div className="flex flex-1 flex-col lg:h-[calc(100dvh-57px)] lg:min-h-[500px] lg:flex-none">
       {/* Sheet header */}
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-line bg-surface px-4 py-2.5 lg:flex-nowrap">
         <Link href="/desk" className="inline-flex items-center gap-1.5 text-[13px] font-medium text-ink-2 hover:text-ink">
@@ -505,7 +505,7 @@ function Workspace({ detail, refresh }: { detail: Detail; refresh: () => Promise
           </div>
           <p className="mt-0.5 truncate text-[12px] text-muted">
             {sheet.companyName} · {sheet.jobName} · {kindText(sheet)} · {disciplineLabel(sheet.discipline)}
-            {sheet.revisionDate ? ` · issued ${sheet.revisionDate}` : ""}
+            {sheet.revisionDate ? ` · issued ${dateOnly(sheet.revisionDate)}` : ""}
           </p>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2">
@@ -688,7 +688,7 @@ function DeliveredQuantities({ sheet, hasLocal }: { sheet: Detail["sheet"]; hasL
                 {qty(q.qty, 2)} {q.unit}
               </td>
               <td className="py-2 pr-4 text-right">
-                <Chip tone={q.source === "ai" ? "warn" : "neutral"}>{q.source === "ai" ? "Read by AI" : "Estimator"}</Chip>
+                <Chip tone={q.source === "ai" ? "warn" : "neutral"}>{q.source === "ai" ? "Read from sheet text" : "Estimator"}</Chip>
               </td>
             </tr>
           ))}

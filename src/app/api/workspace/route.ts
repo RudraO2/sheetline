@@ -5,7 +5,7 @@ import { z } from "zod";
 import { ok, readJson, route, sessionWorkspace } from "@/lib/domain/http";
 import { addressSchema } from "@/lib/domain/schemas";
 import { toWorkspaceView, updateProfile } from "@/lib/db/workspaces";
-import { clockNow } from "@/lib/db/deps";
+import { cachedClockNow } from "@/lib/stripe/reads";
 
 // Calls Stripe or the AI. Node.js runtime is the default; no `runtime` export, because Cache Components (next.config)
 // does not allow one, not even "nodejs" (node_modules/next/dist/docs/.../route-segment-config/runtime.md).
@@ -13,7 +13,9 @@ export const maxDuration = 120;
 
 export const GET = route(async () => {
   const ws = await sessionWorkspace();
-  const now = ws.stripe_test_clock_id ? await clockNow(ws) : new Date();
+  // Display only (the UI's countdown offset): the cached test clock, refreshed in the background. Deliver, submit and expire
+  // read the clock from Stripe themselves.
+  const now = ws.stripe_test_clock_id ? await cachedClockNow(ws) : new Date();
   return ok({ workspace: toWorkspaceView(ws), setupError: ws.stripe_setup_error, clockNow: now.toISOString() });
 });
 

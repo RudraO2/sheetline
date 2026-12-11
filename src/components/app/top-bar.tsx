@@ -8,7 +8,7 @@ import { Skeleton } from "@/components/ui/states";
 /** Company, trust tier and prepaid sheet credits, plus links to the other two seats of the demo. */
 export function TopBar() {
   const { workspace, loading, error } = useWorkspace();
-  const { billing } = useBilling();
+  const { billing, loading: billingLoading } = useBilling();
   const noWorkspace = !!error && !workspace;
   return (
     <div className="flex min-h-14 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-line bg-surface px-4 py-2 md:px-8">
@@ -24,7 +24,13 @@ export function TopBar() {
             <span className="hidden h-4 w-px bg-line sm:block" aria-hidden />
             <span className="text-[13px] text-muted">
               Prepaid sheet credits{" "}
-              <span className="font-mono font-medium text-ink tabular">{billing ? money(billing.credits.availableCents) : "–"}</span>
+              {billing ? (
+                <span className="font-mono font-medium text-ink tabular">{money(billing.credits.availableCents)}</span>
+              ) : billingLoading ? (
+                <Skeleton className="inline-block h-3.5 w-14 align-middle" />
+              ) : (
+                <span className="font-mono font-medium text-ink tabular">–</span>
+              )}
             </span>
           </>
         ) : null}

@@ -25,7 +25,7 @@ import {
 import { creditsApplied, linePriceId, summarizeEvent } from "./format";
 import { meterForPrice } from "./catalog";
 import { renewBudgetAlertForNewMonth } from "./alerts";
-import { invalidateBilling } from "./cache";
+import { background, invalidateBilling } from "./cache";
 import {
   TRIAL_GRANTED_TYPE,
   TRIAL_REFUSED_TYPE,
@@ -500,6 +500,8 @@ export async function upsertInvoice(ws: WorkspaceRow, inv: Stripe.Invoice, opts:
       finalized_at: iso(inv.status_transitions?.finalized_at),
       paid_at: iso(inv.status_transitions?.paid_at),
       test_clock: idOf(inv.test_clock as string | { id: string } | null),
+      kind: inv.metadata?.kind ?? null,
+      packs: inv.metadata?.packs ?? null,
       items: invoiceLines(inv),
     },
   });
@@ -665,20 +667,29 @@ export async function retryPendingUsage(ws: WorkspaceRow): Promise<{ sent: numbe
 
 // ---------- pull sync ----------
 
-/** Copies recent Stripe events for this workspace into stripe_events so the feed works without webhooks. */
-export async function pullEventsForWorkspace(ws: WorkspaceRow): Promise<number> {
+/** Newest event time already copied per workspace (minus an overlap), so later pulls read only the newest page. */
+const pullCursor = new Map<string, number>();
+
+/**
+ * Copies recent Stripe events for this workspace into stripe_events so the feed works without webhooks. Slow in this sandbox
+ * (an events.list page takes 4-16 s), so callers run it in the background; `deadlineMs` stops paging and keeps what it has.
+ */
+export async function pullEventsForWorkspace(ws: WorkspaceRow, opts: { deadlineMs?: number } = {}): Promise<number> {
   if (!ws.stripe_customer_id) return 0;
-  const since = Math.floor(Date.parse(ws.created_at) / 1000) - 3600;
+  const started = Math.floor(Date.now() / 1000);
+  const since = Math.max(Math.floor(Date.parse(ws.created_at) / 1000) - 3600, started - 29 * 86400, pullCursor.get(ws.id) ?? 0);
   // Events are account-wide (every demo visitor shares the sandbox): read up to 300 recent ones and keep this workspace's.
   const recent: Stripe.Event[] = [];
-  for await (const e of stripe().events.list({
-    created: { gte: Math.max(since, Math.floor(Date.now() / 1000) - 29 * 86400) },
-    types: [...FEED_EVENT_TYPES],
-    limit: 100,
-  })) {
+  let cut = false;
+  for await (const e of stripe().events.list({ created: { gte: since }, types: [...FEED_EVENT_TYPES], limit: 100 })) {
     recent.push(e);
     if (recent.length >= 300) break;
+    if (opts.deadlineMs && Date.now() > opts.deadlineMs) {
+      cut = true;
+      break;
+    }
   }
+  if (!cut) pullCursor.set(ws.id, started - 300);
   const mine = recent.filter((e) => {
     const obj = e.data.object as unknown as Record<string, unknown>;
     if (obj.object === "customer") return obj.id === ws.stripe_customer_id;
@@ -703,6 +714,11 @@ export async function pullEventsForWorkspace(ws: WorkspaceRow): Promise<number> 
   );
 }
 
+/** Starts a bounded event pull after the response (or right away outside a request). */
+export function pullEventsInBackground(ws: WorkspaceRow): void {
+  background("event feed pull", pullEventsForWorkspace(ws, { deadlineMs: Date.now() + 20_000 }));
+}
+
 export type SyncResult = {
   ok: boolean;
   reason?: string;
@@ -711,6 +727,8 @@ export type SyncResult = {
   invoices: Stripe.Invoice[];
   grants: Stripe.Billing.CreditGrant[];
   creditNotes: Stripe.CreditNote[];
+  /** The free trial check made by this sync (null when the workspace already had it or has no card). */
+  trial: TrialOutcome | null;
   eventsAdded: number;
   errors: string[];
 };
@@ -722,7 +740,7 @@ export type SyncResult = {
 export async function syncWorkspaceFromStripe(workspaceId: string, opts: { events?: boolean } = {}): Promise<SyncResult> {
   const errors: string[] = [];
   const ws = await loadWorkspace(workspaceId);
-  const empty: SyncResult = { ok: false, workspace: ws, subscription: null, invoices: [], grants: [], creditNotes: [], eventsAdded: 0, errors };
+  const empty: SyncResult = { ok: false, workspace: ws, subscription: null, invoices: [], grants: [], creditNotes: [], trial: null, eventsAdded: 0, errors };
   if (!ws) return { ...empty, reason: "Workspace not found" };
   if (!ws.stripe_customer_id) return { ...empty, reason: "Workspace has no Stripe customer yet" };
   const s = stripe();
@@ -754,12 +772,13 @@ export async function syncWorkspaceFromStripe(workspaceId: string, opts: { event
   }
   if (sub) await reconcileSubscription(ws, sub);
 
-  // Card + trial (the browser that opened the newest finished Checkout decides the trial scope, see ensureTrial)
+  // Card + trial. The browser that opened the newest finished Checkout decides the trial scope (see ensureTrial); without a
+  // finished one, the newest Checkout this customer opened (the card most likely came from that browser).
   const pm = await soft("card", refreshCard(ws));
-  const visitorId =
-    (sessionsRes?.data ?? []).filter((cs) => cs.status === "complete" && cs.metadata?.visitor_id).sort((a, b) => b.created - a.created)[0]?.metadata
-      ?.visitor_id ?? null;
-  if (pm && !ws.trial_granted) await soft("trial", ensureTrial(ws, pm, { visitorId }));
+  const byNewest = [...(sessionsRes?.data ?? [])].filter((cs) => cs.metadata?.visitor_id).sort((a, b) => b.created - a.created);
+  const visitorId = (byNewest.find((cs) => cs.status === "complete") ?? byNewest[0])?.metadata?.visitor_id ?? null;
+  let trial: TrialOutcome | null = null;
+  if (pm && !ws.trial_granted) trial = await soft("trial", ensureTrial(ws, pm, { visitorId }));
 
   // Packs bought through Checkout
   for (const cs of sessionsRes?.data ?? []) {
@@ -772,7 +791,7 @@ export async function syncWorkspaceFromStripe(workspaceId: string, opts: { event
   const invoices = invoicesRes?.data ?? [];
   const freshGrants = grants ?? [];
   const creditNotes = notesRes?.data ?? [];
-  const [, , eventsAdded] = await Promise.all([
+  await Promise.all([
     (async () => {
       await eachLimit([...invoices].reverse(), 4, (inv) => soft(`invoice ${inv.id}`, upsertInvoice(ws, inv, { trust: false })));
       await soft("trust", reconcileTrust(ws, sub));
@@ -781,11 +800,13 @@ export async function syncWorkspaceFromStripe(workspaceId: string, opts: { event
       await eachLimit(freshGrants, 4, (g) => soft(`grant ${g.id}`, recordGrantCredit(ws, g)));
       await eachLimit(creditNotes, 4, (cn) => soft(`credit note ${cn.id}`, recordCreditNoteCredit(ws, cn)));
     })(),
-    opts.events !== false ? soft("events", pullEventsForWorkspace(ws)).then((n) => n ?? 0) : Promise.resolve(0),
   ]);
+  // The event feed (4-30 s of Events API paging here) never holds the answer back.
+  if (opts.events !== false) pullEventsInBackground(ws);
+  invalidateBilling(ws.id);
 
   const fresh = await loadWorkspace(workspaceId);
-  return { ok: true, workspace: fresh, subscription: sub, invoices, grants: freshGrants, creditNotes, eventsAdded, errors };
+  return { ok: true, workspace: fresh, subscription: sub, invoices, grants: freshGrants, creditNotes, trial, eventsAdded: 0, errors };
 }
 
 async function eachLimit<T>(items: T[], limit: number, fn: (t: T) => Promise<unknown>): Promise<void> {
@@ -810,12 +831,9 @@ export async function syncAfterMonthClose(workspaceId: string, inv: Stripe.Invoi
       errors.push(`${label}: ${stripeErrorMessage(err)}`);
       return null;
     });
-  const [, eventsAdded] = await Promise.all([
-    (async () => {
-      await soft(`invoice ${inv.id}`, upsertInvoice(ws, inv, { trust: false }));
-      await soft("trust", reconcileTrust(ws));
-    })(),
-    soft("events", pullEventsForWorkspace(ws)),
-  ]);
-  return { workspace: await loadWorkspace(workspaceId), eventsAdded: eventsAdded ?? 0, errors };
+  await soft(`invoice ${inv.id}`, upsertInvoice(ws, inv, { trust: false }));
+  await soft("trust", reconcileTrust(ws));
+  // The month's invoice events reach the feed by webhook, or by this pull after the answer is sent (it takes 4-30 s here).
+  pullEventsInBackground(ws);
+  return { workspace: await loadWorkspace(workspaceId), eventsAdded: 0, errors };
 }

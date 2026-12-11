@@ -19,7 +19,7 @@ import { JobStatusChip, RushChip } from "@/components/status";
 import { SheetIndexReview } from "./sheet-index";
 import { SheetsTab } from "./sheets-tab";
 import { AddendaTab } from "./addenda-tab";
-import { BillTab, jobBillTotal } from "./bill-tab";
+import { BillTab, jobBill, jobBillTotal } from "./bill-tab";
 
 type TabKey = "sheets" | "addenda" | "bill";
 
@@ -120,7 +120,17 @@ function Header({ job }: { job: JobDetailView }) {
           <Stat label="Replaced by addenda" value={String(job.sheetCounts.revised)} hint={plural(job.sets.filter((s) => s.kind === "addendum").length, "addendum", "addenda")} />
         </div>
         <div className="bg-surface px-5 py-4">
-          <Stat label="Billed on this job" value={money(jobBillTotal(job))} hint={job.estimateCents != null ? `Estimate ${money(job.estimateCents)}` : undefined} />
+          <Stat
+            label="Billed on this job"
+            value={money(jobBillTotal(job))}
+            hint={
+              jobBill(job).pendingCents
+                ? `${money(jobBill(job).pendingCents)} more when the desk delivers`
+                : job.estimateCents != null
+                  ? `Estimate was ${money(job.estimateCents)}`
+                  : undefined
+            }
+          />
         </div>
       </Card>
     </div>

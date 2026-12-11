@@ -63,25 +63,26 @@ export function SheetIndexTable({
           return (
             <TR key={s.id}>
               <TD className="font-mono font-medium whitespace-nowrap">{s.sheetNumber ?? `Page ${s.pageIndex + 1}`}</TD>
-              <TD className="max-w-[280px]">
-                <span className="line-clamp-2">{s.title ?? <span className="text-muted">No title found</span>}</span>
+              <TD className="min-w-[220px]">
+                <span className="line-clamp-2 font-medium text-ink">{s.title ?? <span className="text-muted">No title found</span>}</span>
+                <span className={cn("mt-0.5 block text-[12.5px] leading-snug", s.tradeRelevant ? "text-ink-2" : "text-muted")}>
+                  {s.relevanceReason ?? (s.tradeRelevant ? "Has drywall or paint scope." : "No drywall or paint scope.")}
+                </span>
               </TD>
               <TD className="font-mono tabular">{s.revision || "0"}</TD>
               <TD className="whitespace-nowrap text-ink-2">{disciplineLabel(s.discipline)}</TD>
-              <TD className="max-w-[360px]">
-                <div className="flex items-start gap-2">
+              <TD className="whitespace-nowrap">
+                <div className="flex items-center gap-2">
                   {s.tradeRelevant ? (
-                    <span className="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full bg-ok text-white" aria-label="Yes">
-                      <Check className="size-3" strokeWidth={3} aria-hidden />
+                    <span className="flex size-4 shrink-0 items-center justify-center rounded-full bg-ok text-white" aria-hidden>
+                      <Check className="size-3" strokeWidth={3} />
                     </span>
                   ) : (
-                    <span className="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full bg-sunken text-muted ring-1 ring-line" aria-label="No">
-                      <Minus className="size-3" strokeWidth={3} aria-hidden />
+                    <span className="flex size-4 shrink-0 items-center justify-center rounded-full bg-sunken text-muted ring-1 ring-line" aria-hidden>
+                      <Minus className="size-3" strokeWidth={3} />
                     </span>
                   )}
-                  <span className={cn("min-w-0 flex-1 text-[13px]", s.tradeRelevant ? "text-ink" : "text-muted")}>
-                    {s.relevanceReason ?? (s.tradeRelevant ? "Has drywall or paint scope." : "No drywall or paint scope.")}
-                  </span>
+                  <span className={cn("w-7 text-[13px]", s.tradeRelevant ? "font-medium text-ink" : "text-muted")}>{s.tradeRelevant ? "Yes" : "No"}</span>
                   {onToggle ? (
                     <Button
                       size="xs"
@@ -165,7 +166,10 @@ export function SheetIndexReview({ job, onSubmitted }: { job: JobDetailView; onS
     setShortfall(null);
     try {
       await submitJob(job.id);
-      await Promise.all([revalidatePrefix("/api/jobs"), revalidate("/api/billing")]);
+      // Billing answers slowly (it asks Stripe); do not hold the customer on this page for it.
+      void revalidate("/api/billing");
+      void revalidatePrefix("/api/desk");
+      await revalidatePrefix("/api/jobs");
       onSubmitted?.();
     } catch (e) {
       if (e instanceof ApiError && e.status === 402) {
@@ -198,14 +202,24 @@ export function SheetIndexReview({ job, onSubmitted }: { job: JobDetailView; onS
 
   const submitted = !["draft", "estimating"].includes(job.status);
   const notBilled = sheets.length - relevant.length;
+  const baseSet = job.sets.find((x) => x.kind === "base") as (JobDetailView["sets"][number] & { indexSource?: string | null }) | undefined;
+  const readByRules = baseSet?.indexSource === "fallback";
 
   return (
-    <div className="grid gap-6 xl:grid-cols-[1fr_340px]">
+    <div className="grid grid-cols-1 gap-6 xl:grid-cols-[1fr_340px]">
       <Card>
         <CardHeader
           title="Sheet index"
           description={`${plural(sheets.length, "sheet")} read from the title blocks. ${relevant.length} matter for drywall or paint; ${notBilled} cost nothing.`}
         />
+        {readByRules ? (
+          <div className="border-b border-line px-5 py-3">
+            <Notice tone="warn" title="Read by rules; AI unavailable right now">
+              Sheet numbers, titles and the drywall or paint call come from the title block text and sheet-number rules. Check the
+              Yes and No column before you submit.
+            </Notice>
+          </div>
+        ) : null}
         <SheetIndexTable
           sheets={sheets}
           prices={prices}

@@ -65,7 +65,7 @@ function ReplacedSheet({ job, sheet, quote }: { job: JobDetailView; sheet: Sheet
           {bill.label}
         </Chip>
       </header>
-      <div className="grid gap-4 p-4 xl:grid-cols-[320px_1fr]">
+      <div className="grid grid-cols-1 gap-4 p-4 xl:grid-cols-[320px_1fr]">
         <div className="space-y-4 text-[13px]">
           <div>
             <p className="flex items-center gap-1.5 text-[12px] font-medium text-muted">
@@ -256,7 +256,7 @@ export function AddendaTab({ job }: { job: JobDetailView }) {
           title="Upload an addendum"
           description="We read the architect's list of replaced sheets, compare each one with its previous version, and bill only those."
         />
-        <div className="grid gap-6 px-5 py-5 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-6 px-5 py-5 lg:grid-cols-2">
           <div className="space-y-3">
             <PdfPicker file={file} onFile={setFile} label="Addendum PDF" hint="The whole addendum as issued: the narrative pages and any reissued sheets." disabled={busy || !hasBase} />
             <Button variant="primary" disabled={!file || busy || !hasBase} onClick={() => file && void process(file).then(() => setFile(null))}>

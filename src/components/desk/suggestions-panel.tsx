@@ -82,9 +82,10 @@ export function SuggestionsPanel({
           ) : null}
         </div>
         {meta?.source === "heuristic" ? (
-          <Notice tone="warn" className="mt-3" title="Read from the text layer only">
-            The AI model did not answer{meta.error ? ` (${meta.error})` : ""}, so these lines come from the sheet&apos;s text alone. Check each one, or ask
-            the AI again.
+          <Notice tone="warn" className="mt-3" title="Read by rules; AI unavailable right now">
+            These lines come from the sheet&apos;s text layer and our counting rules, not the AI model. Check each one against the drawing, or ask the
+            AI again in a while.
+            {meta.error ? <span className="mt-1 block truncate text-[12px] text-muted" title={meta.error}>Model answer: {meta.error}</span> : null}
           </Notice>
         ) : meta?.source === "ai" ? (
           <p className="mt-2 text-[12px] text-muted">
