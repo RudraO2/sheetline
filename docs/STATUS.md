@@ -9,13 +9,13 @@ Last updated: 11 Dec 2026, evening IST.
 - `.env.local` holds Stripe, Gemini, Supabase and session secrets (gitignored, never commit).
 - Maine BGS 3843 sample set in `public/samples/maine-3843/`, 3809 in `demo-data/`.
 
-## In progress (as of 11 Dec, night)
-Agents were restarted several times (network drop, then account usage limits). Their code is committed after each stop. State by area:
-- Stripe: library done (`src/lib/stripe/*`, sync rules, catalog created by `scripts/stripe-setup.ts`). Still to check/finish: route handlers in `src/app/api/{quote,checkout,portal,stripe,billing,demo}/`, `docs/stripe.md` from `scripts/stripe-verify.ts`.
-- Engine: PDF heuristics, diff, takeoff math done (`src/lib/pdf/*`, `src/lib/takeoff/*`). Still to finish: `src/lib/ai/index.ts` (was a stub), `/api/ai/assist`, `scripts/pdf-fixtures.ts` + `src/fixtures/maine-3843.json` + renders, `docs/engine.md`.
-- Data: DB layer and routes for workspace/jobs/sets/sheets/uploads/desk done. Still to finish: full HTTP flow test, `docs/data.md`.
-- UI: landing, onboarding, dashboard, jobs, addenda, billing done; desk started (`src/app/desk/layout.tsx`, seat header). Still to finish: `/desk`, `/desk/sheets/[id]` takeoff workspace, `/demo` console, full click-through.
-To resume: read this file, `docs/SPEC.md`, `git log`, then relaunch one agent per unfinished area with "continue from files on disk".
+## State (11 Dec, late night)
+- `npm run build` passes, tsc clean. All pages and API routes exist.
+- Full demo flow passed in a real browser on the dev server (UI finisher): onboarding + card + $60 trial, Maine job (6 sheets, 3 billable, $18), desk measure + deliver (meter event), Addendum 1 ($6, changed regions + architect quote), Addendum 3 ($0), billing, close month (invoice paid in 16 s). Screenshots were in the session scratchpad.
+- Trust note: free trial credits do not count toward Trusted. On stage, buy the 50-sheet pack before closing the month to show Prepaid -> Trusted.
+- Engine: 11/11 sheets and 5/5 architect quotes correct on Maine 3843 (`docs/engine.md`). Gemini free quota exhausted until 13:30 IST 12 Dec; app falls back to rules meanwhile.
+- Backend finisher was running when last saved: make `/api/billing` fast (was 8 s), e2e script `scripts/data-e2e.ts`, `docs/data.md`. If it stopped, relaunch it with "continue from files on disk".
+- Open lint error: `scripts/stripe-verify.ts:517` prefer-const. Temp scripts `scripts/*.tmp.ts` can be deleted.
 
 ## Next (lead)
 1. User runs `npx vercel login`; deploy to Vercel (region bom1, `vercel.json`), set env vars there.
