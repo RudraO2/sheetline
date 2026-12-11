@@ -141,6 +141,8 @@ const ROOM_STOP_RE =
 const CEILING_RE = /\b(CEILINGS?|CLG\.?|SOFFITS?|BULKHEADS?|A\.?C\.?T\.?|ACOUSTICAL|REFLECTED CEILING)\b/i;
 const HEIGHT_RE = /\b(\d{1,2}\s*'\s*-\s*\d{1,2}(?:\s+\d\/\d)?\s*"?)\s*(?:A\.?F\.?F\.?|AFF)\b/i;
 const DRYWALL_RE = /\b(GWB|G\.W\.B\.|GYP(?:SUM)?\.?\s*(?:BD\.?|BOARD)|GYPSUM|DRYWALL|MTL\.?\s+STUDS?|METAL\s+STUDS?|STUDS?|FURRING|SHAFT\s*WALL|CEMENT\s+BOARD|PARTITIONS?|BLOCKING)\b/i;
+/** Notes that describe no new work for drywall or paint. */
+const NO_WORK_RE = /\bTO\s+REMAIN\b|\bDIMENSIONS?\s+(?:ARE|SHOWN)\b|\bDO\s+NOT\s+SCALE\b|^\d{1,2}[.)]\s*REFER\s+TO\b|\bBY\s+MANUFACTURER\b/i;
 const STRONG_DRYWALL_RE = /\b(GWB|G\.W\.B\.|GYP|GYPSUM|DRYWALL|FURRING|SHAFT\s*WALL|CEMENT\s+BOARD|LEVEL\s+[45])\b/i;
 const PAINT_NOTE_RE = /\b(PAINT(?:ED|ING)?|PRIMER|LEVEL\s+[45]\s+FINISH|FINISH\s+SCHEDULE|WALL\s+FINISH)\b|\bPT\b(?=\s+(?:TO\s+MATCH|WHITE|[A-Z]+\s+COLOR))/i;
 const PATCH_RE = /\b(PATCH(?:ING)?|INFILL|IN-FILL|REPAIR|MATCH\s+EXISTING)\b/i;
@@ -353,10 +355,40 @@ export function heuristicSuggestions(facts: TakeoffFacts, sheet: Pick<SheetIndex
       confidence: "medium",
     });
   }
-  for (const n of facts.drywallNotes.slice(0, 3)) {
-    out.push({ item: "Gypsum board or framing called out in a note", unit: "SF", qty: null, basis: `Note on the sheet: ${quote(n)}`, confidence: "medium" });
+  // Notes: skip ones that describe no work ("existing ceiling to remain", dimension rules), and use each note once.
+  const used = new Set<string>();
+  const take = (notes: string[], max: number) => {
+    const picked: string[] = [];
+    for (const n of notes) {
+      if (picked.length >= max) break;
+      if (used.has(n) || NO_WORK_RE.test(n)) continue;
+      used.add(n);
+      picked.push(n);
+    }
+    return picked;
+  };
+  // Picks in priority order (paint shorthand such as "PT TO MATCH EXISTING" is paint, not patching), shown in
+  // trade order. Patch notes about walls and ceilings come before general ones; notes that give work to the G.C. last.
+  const patchScore = (n: string) =>
+    (/\b(WALLS?|CEILINGS?|GYP|GWB|PARTITIONS?|DRYWALL)\b/i.test(n) ? 2 : 0) + (/^\d{1,2}[.)]\s/.test(n) ? 1 : 0) - (/\b(GC|G\.C\.)\b/i.test(n) ? 1 : 0);
+  const paintPicked = take(facts.paintNotes.filter((n) => /\b(PAINT(?:ED|ING)?|PT|PRIMER)\b/i.test(n)), 2);
+  const patchPicked = take([...facts.patchNotes].sort((a, b) => patchScore(b) - patchScore(a)), 2);
+  const drywallPicked = take(facts.drywallNotes, 2);
+  const ceilingPicked = take(facts.ceilingNotes, 2);
+  for (const n of patchPicked) {
+    out.push({ item: "Patch, repair or infill where work is removed", unit: "SF", qty: null, basis: `Note on the sheet: ${quote(n)}`, confidence: "medium" });
   }
-  for (const n of facts.ceilingNotes.slice(0, 2)) {
+  for (const n of drywallPicked) {
+    const strong = STRONG_DRYWALL_RE.test(n);
+    out.push({
+      item: /\b(PATCH|INFILL)/i.test(n) ? "Patch or infill gypsum board (from a note)" : strong ? "Gypsum board work called out in a note" : "Framing or blocking called out in a note (check who provides it)",
+      unit: "SF",
+      qty: null,
+      basis: `Note on the sheet: ${quote(n)}`,
+      confidence: strong || /\b(PATCH|INFILL)/i.test(n) ? "medium" : "low",
+    });
+  }
+  for (const n of ceilingPicked) {
     out.push({
       item: `Ceiling or soffit work${facts.ceilingHeights.length ? ` (heights noted: ${facts.ceilingHeights.join(", ")})` : ""}`,
       unit: "SF",
@@ -365,11 +397,8 @@ export function heuristicSuggestions(facts: TakeoffFacts, sheet: Pick<SheetIndex
       confidence: "medium",
     });
   }
-  for (const n of facts.patchNotes.slice(0, 2)) {
-    out.push({ item: "Patch, repair or infill where work is removed", unit: "SF", qty: null, basis: `Note on the sheet: ${quote(n)}`, confidence: "medium" });
-  }
-  for (const n of facts.paintNotes.slice(0, 2)) {
-    out.push({ item: "Paint called out in a note", unit: "SF", qty: null, basis: `Note on the sheet: ${quote(n)}`, confidence: "low" });
+  for (const n of paintPicked) {
+    out.push({ item: "Paint called out in a note", unit: "SF", qty: null, basis: `Note on the sheet: ${quote(n)}`, confidence: "medium" });
   }
   if (!out.length) {
     out.push({

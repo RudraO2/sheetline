@@ -20,7 +20,7 @@ import {
 } from "./core";
 import { creditsApplied, linePriceId, usd } from "./format";
 import { alertTriggers, invoicesForWorkspace, recentEvents, updateWorkspace, type WorkspaceRow } from "./store";
-import { pullEventsForWorkspace, upsertInvoice } from "./sync";
+import { pullEventsForWorkspace, reconcileTrust, upsertInvoice } from "./sync";
 
 const iso = (sec: number | null | undefined) => (sec ? new Date(sec * 1000).toISOString() : null);
 const idOf = (x: string | { id: string } | null | undefined) => (x ? (typeof x === "string" ? x : x.id) : null);
@@ -206,14 +206,12 @@ async function buildBillingView(ws: WorkspaceRow): Promise<BillingViewFull> {
   // Copy new or changed invoices into our table (trust tier and Data's period start read it).
   const known = new Map((dbInvoices ?? []).map((r) => [r.id, r]));
   const invoices = (invoicesRes?.data ?? []).filter((i) => !(i.billing_reason === "subscription_create" && i.total === 0));
-  await Promise.all(
-    invoices
-      .filter((i) => {
-        const row = i.id ? known.get(i.id) : undefined;
-        return !row || row.status !== i.status || row.amount_paid !== i.amount_paid || row.total !== i.total;
-      })
-      .map((i) => soft(`invoice ${i.id}`, upsertInvoice(ws, i))),
-  );
+  const changed = invoices.filter((i) => {
+    const row = i.id ? known.get(i.id) : undefined;
+    return !row || row.status !== i.status || row.amount_paid !== i.amount_paid || row.total !== i.total;
+  });
+  await Promise.all(changed.map((i) => soft(`invoice ${i.id}`, upsertInvoice(ws, i, { trust: false }))));
+  if (changed.some((i) => i.status === "paid")) await soft("trust", reconcileTrust(ws, liveSub));
 
   const notesByInvoice = new Map<string, Stripe.CreditNote[]>();
   for (const cn of notesRes?.data ?? []) {

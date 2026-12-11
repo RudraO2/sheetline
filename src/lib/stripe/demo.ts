@@ -15,7 +15,7 @@ import { deleteClockQuietly } from "./housekeeping";
 import { RouteError } from "./http";
 import { stripeCreateCustomerWithClockAndQuote } from "./index";
 import { clearWorkspaceActivity, invoicesForWorkspace, loadWorkspace, updateWorkspace, usageInWindow, type WorkspaceRow } from "./store";
-import { retryPendingUsage, syncWorkspaceFromStripe } from "./sync";
+import { retryPendingUsage, syncAfterMonthClose, syncWorkspaceFromStripe } from "./sync";
 
 const iso = (sec: number | null | undefined) => (sec ? new Date(sec * 1000).toISOString() : null);
 const LIVE_SUBSCRIPTION = new Set(["active", "trialing", "past_due", "unpaid"]);
@@ -293,8 +293,8 @@ async function closeMonthLocked(
   if (inv) mark(`Invoice ${inv.number ?? inv.id} is ${inv.status}`, `total ${(inv.total / 100).toFixed(2)} USD, paid ${(inv.amount_paid / 100).toFixed(2)} USD`);
   else warnings.push("Stripe has not created the month's invoice yet. It appears on the billing page when it does.");
 
-  // 5. Our tables: invoices, trust tier and spending cap, credits ledger, budget alert, event feed.
-  const synced = await syncWorkspaceFromStripe(ws.id);
+  // 5. Our tables: the month's invoice, trust tier and spending cap, budget alert, event feed (full sync if no invoice).
+  const synced = inv ? await syncAfterMonthClose(ws.id, inv) : await syncWorkspaceFromStripe(ws.id);
   for (const e of synced.errors) warnings.push(`Sync: ${e}`);
   invalidateBilling(ws.id);
   mark("App updated from Stripe", `${synced.eventsAdded} new events in the feed`);

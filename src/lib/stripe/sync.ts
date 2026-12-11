@@ -478,7 +478,7 @@ function invoiceLines(inv: Stripe.Invoice) {
  * can show the invoice number and credits without another Stripe call. Trust bookkeeping adds paid_credits_cents and
  * promo_credits_cents later (see trustInvoiceCount).
  */
-export async function upsertInvoice(ws: WorkspaceRow, inv: Stripe.Invoice): Promise<void> {
+export async function upsertInvoice(ws: WorkspaceRow, inv: Stripe.Invoice, opts: { trust?: boolean } = {}): Promise<void> {
   if (!inv.id) return;
   const changed = await upsertInvoiceRow({
     id: inv.id,
@@ -507,7 +507,7 @@ export async function upsertInvoice(ws: WorkspaceRow, inv: Stripe.Invoice): Prom
   if (changed && inv.billing_reason === "subscription_cycle") {
     await renewBudgetAlertForNewMonth(ws, inv.id).catch((err) => console.warn("[stripe] budget alert renewal failed", stripeErrorMessage(err)));
   }
-  if (changed && inv.status === "paid") await reconcileTrust(ws);
+  if (changed && inv.status === "paid" && opts.trust !== false) await reconcileTrust(ws);
 }
 
 type LinesJson = { credits_applied?: number; paid_credits_cents?: number; promo_credits_cents?: number } & Record<string, unknown>;
@@ -768,21 +768,54 @@ export async function syncWorkspaceFromStripe(workspaceId: string, opts: { event
     }
   }
 
-  // Invoices + trust
+  // Invoices (oldest first, a few at a time), then trust once; the credits ledger and the feed run alongside.
   const invoices = invoicesRes?.data ?? [];
-  for (const inv of invoices) await soft(`invoice ${inv.id}`, upsertInvoice(ws, inv));
-  await soft("trust", reconcileTrust(ws, sub));
-
-  // Credits ledger
   const freshGrants = grants ?? [];
-  for (const g of freshGrants) await soft(`grant ${g.id}`, recordGrantCredit(ws, g));
   const creditNotes = notesRes?.data ?? [];
-  for (const cn of creditNotes) await soft(`credit note ${cn.id}`, recordCreditNoteCredit(ws, cn));
-
-  // Feed
-  let eventsAdded = 0;
-  if (opts.events !== false) eventsAdded = (await soft("events", pullEventsForWorkspace(ws))) ?? 0;
+  const [, , eventsAdded] = await Promise.all([
+    (async () => {
+      await eachLimit([...invoices].reverse(), 4, (inv) => soft(`invoice ${inv.id}`, upsertInvoice(ws, inv, { trust: false })));
+      await soft("trust", reconcileTrust(ws, sub));
+    })(),
+    (async () => {
+      await eachLimit(freshGrants, 4, (g) => soft(`grant ${g.id}`, recordGrantCredit(ws, g)));
+      await eachLimit(creditNotes, 4, (cn) => soft(`credit note ${cn.id}`, recordCreditNoteCredit(ws, cn)));
+    })(),
+    opts.events !== false ? soft("events", pullEventsForWorkspace(ws)).then((n) => n ?? 0) : Promise.resolve(0),
+  ]);
 
   const fresh = await loadWorkspace(workspaceId);
   return { ok: true, workspace: fresh, subscription: sub, invoices, grants: freshGrants, creditNotes, eventsAdded, errors };
+}
+
+async function eachLimit<T>(items: T[], limit: number, fn: (t: T) => Promise<unknown>): Promise<void> {
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(limit, items.length) }, async () => {
+      while (next < items.length) await fn(items[next++]);
+    }),
+  );
+}
+
+/**
+ * After the demo console closes a month: store the month's invoice, recount trust (tier, cap, billing threshold), renew the
+ * budget alert and copy the new events into the feed. Much faster than a full sync; the billing page fills in the rest.
+ */
+export async function syncAfterMonthClose(workspaceId: string, inv: Stripe.Invoice): Promise<{ workspace: WorkspaceRow | null; eventsAdded: number; errors: string[] }> {
+  const errors: string[] = [];
+  const ws = await loadWorkspace(workspaceId);
+  if (!ws) return { workspace: null, eventsAdded: 0, errors: ["Workspace not found"] };
+  const soft = <T>(label: string, p: Promise<T>): Promise<T | null> =>
+    p.catch((err) => {
+      errors.push(`${label}: ${stripeErrorMessage(err)}`);
+      return null;
+    });
+  const [, eventsAdded] = await Promise.all([
+    (async () => {
+      await soft(`invoice ${inv.id}`, upsertInvoice(ws, inv, { trust: false }));
+      await soft("trust", reconcileTrust(ws));
+    })(),
+    soft("events", pullEventsForWorkspace(ws)),
+  ]);
+  return { workspace: await loadWorkspace(workspaceId), eventsAdded: eventsAdded ?? 0, errors };
 }
