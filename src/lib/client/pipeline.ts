@@ -3,10 +3,10 @@
 // PDFs are read and rendered here with the Engine's pdf.js helpers; bytes go straight to Supabase Storage through
 // signed URLs; our API only receives paths, page text and small JSON. Every run keeps its results in a context
 // object, so "Try again" resumes from the step that failed instead of starting over.
-import { diffSheets, extractPagesText, loadPdf, renderPagePng } from "@/lib/pdf/client";
+import { diffSheets, extractPagesText, loadPdf, makeChangeCrops, renderPagePng } from "@/lib/pdf/client";
 import type { JobDetailView, PageText, SheetChange, SheetView } from "@/lib/types";
 import * as api from "./api";
-import { cropPng, downscalePng, fetchImage, unionBox, yieldToMain } from "./image";
+import { cropPng, downscalePng, drawingOnly, fetchImage, unionBox, yieldToMain } from "./image";
 import { uploadToStorage } from "./storage";
 import type { StepTracker } from "./steps";
 import { bytes, plural, sheetLabel } from "./format";
@@ -98,6 +98,18 @@ async function storeRender(jobId: string, sheet: SheetView, full: Render) {
   await api.registerRender(sheet.id, { imagePath, thumbPath });
 }
 
+/** Updates the step detail every second while a long render runs, so a 20-second page render visibly moves. */
+async function withTicker<T>(work: Promise<T>, tick: (seconds: number) => void): Promise<T> {
+  const started = Date.now();
+  tick(0);
+  const id = window.setInterval(() => tick(Math.round((Date.now() - started) / 1000)), 1000);
+  try {
+    return await work;
+  } finally {
+    window.clearInterval(id);
+  }
+}
+
 /**
  * Renders sheets one at a time (pdf.js draws on the main thread) while the previous sheet uploads.
  * Successful sheets are recorded in `done`, so a retry only redoes the ones that failed.
@@ -119,10 +131,17 @@ async function renderSheets(opts: {
   steps.progress(stepId, count, total, count ? `${count} already stored` : "Starting");
   for (const s of sheets) {
     if (done.has(s.id)) continue;
-    steps.progress(stepId, count, total, `Rendering ${sheetLabel(s)} at ${FULL_WIDTH} px`);
+    const position = sheets.indexOf(s) + 1;
     let full: Render;
     try {
-      full = await renderPagePng(pdf, s.pageIndex, FULL_WIDTH);
+      full = await withTicker(renderPagePng(pdf, s.pageIndex, FULL_WIDTH), (sec) =>
+        steps.progress(
+          stepId,
+          count,
+          total,
+          `Drawing ${sheetLabel(s)} (${position} of ${total}) at ${FULL_WIDTH} px: ${sec} s. A detailed sheet takes about 20 s in the browser.`,
+        ),
+      );
     } catch (e) {
       failures.push(`${sheetLabel(s)}: ${message(e)}`);
       continue;
@@ -347,9 +366,17 @@ async function compareOne(jobId: string, job: JobDetailView, sheet: SheetView, m
   await yieldToMain();
   const change = await diffSheets(oldImg.blob, newImg.blob);
   const space = { width: change.width || newImg.width, height: change.height || newImg.height };
-  const box = unionBox(change.boxes, space.width, space.height);
-  if (!box || !change.boxes.length) return { change, previousSheetId: prev.sheet.id };
-  const [oldCrop, newCrop] = await Promise.all([cropPng(oldImg.blob, box, space), cropPng(newImg.blob, box, space)]);
+  // Only changes inside the drawing area matter: the revision stamp (title block) and the plot date (margin) change on
+  // every reissued sheet and would make the crop almost the whole sheet.
+  const drawingBoxes = drawingOnly(change.boxes);
+  const box = unionBox(drawingBoxes, space.width, space.height);
+  if (!box || !drawingBoxes.length) return { change, previousSheetId: prev.sheet.id };
+  await yieldToMain();
+  // The Engine's crop stacks the largest changed areas (outlined) into one image per version: what the AI describes best.
+  const stacked = await makeChangeCrops(oldImg.blob, newImg.blob, change.boxes).catch(() => null);
+  const [oldCrop, newCrop] = stacked
+    ? [stacked.oldCrop, stacked.newCrop]
+    : await Promise.all([cropPng(oldImg.blob, box, space), cropPng(newImg.blob, box, space)]);
   const base = fileBase(sheet);
   const [oldPath, newPath] = await Promise.all([
     uploadToStorage({ jobId, kind: "render", sheetId: sheet.id, fileName: `${base}-before-crop.png`, body: oldCrop, contentType: "image/png" }),
@@ -416,7 +443,10 @@ async function renderCompareDescribe(opts: {
     steps.fail("compare", failures.join(" · "));
     throw new Error(failures.join(" · "));
   }
-  const changedCount = opts.toCompare.filter((s) => (compared.get(s.id)?.change.boxes.length ?? 0) > 0).length;
+  const changedCount = opts.toCompare.filter((s) => {
+    const c = compared.get(s.id)?.change;
+    return !!c && (c.visiblyChanged ?? drawingOnly(c.boxes).length > 0);
+  }).length;
   steps.done(
     "compare",
     `${plural(opts.toCompare.length, "sheet")} compared: ${changedCount} with visible changes${

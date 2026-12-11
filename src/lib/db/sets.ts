@@ -40,7 +40,7 @@ function alignPages(pagesText: PageText[], pageCount: number): PageText[] {
 }
 
 /** Bump when the AI prompts change, so answers cached for the old prompts are not reused. */
-const AI_CACHE_VERSION = 1;
+const AI_CACHE_VERSION = 2; // 2: Engine prompts changed on 11 Dec (AE501 relevance), version 1 answers are not reused
 
 type AiCacheHit = { entries: SheetIndexEntry[] | null; narrative: AddendumParse | null };
 

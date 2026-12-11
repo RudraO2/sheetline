@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { ArrowLeft, Copy, Eye, EyeOff, Play } from "lucide-react";
@@ -8,6 +8,7 @@ import type { CalcLine } from "@/lib/takeoff/drywall";
 import { errorMessage, startSheet, type DeliveryResult, type DeskSheetDetail } from "@/lib/client/api";
 import { useDeskQueue, useDeskSheet, useWorkspace } from "@/lib/client/hooks";
 import { revalidatePrefix } from "@/lib/client/use-get";
+import { drawingOnly } from "@/lib/client/image";
 import { dateTime, disciplineLabel, money, plural, qty, sheetLabel } from "@/lib/client/format";
 import { findText, openPage, pageSize, pageTextOf, renderFullPage, type PdfPage, type TextHit } from "@/lib/client/pdf-view";
 import {
@@ -187,33 +188,32 @@ function Workspace({ detail, refresh }: { detail: Detail; refresh: () => Promise
     };
   }, [sheet.imageUrl, fileUrl, pdf.page, pageIndex]);
 
-  // Sharper base image: once the PDF is open, render the whole page at twice the stored width in the background, so
-  // zooming in stays crisp without waiting. Skipped on small screens (memory). Region renders cover deeper zooms.
-  const [hiRes, setHiRes] = useState<string | null>(null);
-  const haveBase = !!(sheet.imageUrl || rendered.url);
-  useEffect(() => {
-    if (!fileUrl || !pdf.page || !haveBase) return;
-    if (Math.min(window.screen.width, window.screen.height) < 700) return;
-    let alive = true;
-    let url: string | null = null;
-    const timer = window.setTimeout(() => {
-      renderFullPage(fileUrl, pageIndex, 4800).then(
-        (r) => {
-          url = URL.createObjectURL(r.blob);
-          if (alive) setHiRes(url);
-          else URL.revokeObjectURL(url);
-        },
-        () => {
-          // Keep the stored image; the region render still sharpens deep zooms.
-        },
-      );
-    }, 600);
-    return () => {
-      alive = false;
-      window.clearTimeout(timer);
-      if (url) URL.revokeObjectURL(url);
-    };
-  }, [fileUrl, pdf.page, pageIndex, haveBase]);
+  // Sharper base image: the first time the estimator zooms past the stored image's resolution, render the whole page
+  // at twice the stored width once, in the background (pdf.js draws in small slices, so the page stays usable). After
+  // that, zooming and panning stay crisp at no extra cost. Region renders in the viewer cover even deeper zooms.
+  const [hiRes, setHiRes] = useState<{ url: string | null; state: "idle" | "rendering" | "ready" | "failed" }>({ url: null, state: "idle" });
+  const hiResStarted = useRef(false);
+  const hiResUrl = useRef<string | null>(null);
+  useEffect(
+    () => () => {
+      if (hiResUrl.current) URL.revokeObjectURL(hiResUrl.current);
+    },
+    [],
+  );
+  function wantSharper() {
+    if (hiResStarted.current || !fileUrl || !pdf.page) return;
+    if (Math.min(window.screen.width, window.screen.height) < 700) return; // phones: memory
+    hiResStarted.current = true;
+    setHiRes({ url: null, state: "rendering" });
+    renderFullPage(fileUrl, pageIndex, 4800).then(
+      (r) => {
+        const url = URL.createObjectURL(r.blob);
+        hiResUrl.current = url;
+        setHiRes({ url, state: "ready" });
+      },
+      () => setHiRes({ url: null, state: "failed" }),
+    );
+  }
 
   // Page size: from the stored text layer, else from the PDF, else the image itself (then only calibration works).
   const [imgSize, setImgSize] = useState<{ w: number; h: number } | null>(null);
@@ -240,26 +240,27 @@ function Workspace({ detail, refresh }: { detail: Detail; refresh: () => Promise
 
   const previous = detail.previous;
   const previousImage = showPrevious && previous?.imageUrl ? previous.imageUrl : null;
-  const baseSrc = previousImage ?? hiRes ?? sheet.imageUrl ?? rendered.url;
+  const baseSrc = previousImage ?? hiRes.url ?? sheet.imageUrl ?? rendered.url;
   const noDrawing = !sheet.imageUrl && (!fileUrl || !!pdf.error || !!rendered.error);
   const baseLabel = previousImage
     ? `Showing ${previous ? sheetLabel(previous) : "the previous version"}`
-    : hiRes
-      ? "Sharp image from the PDF"
-      : sheet.imageUrl
-        ? pdf.page
-          ? "Stored image, sharper copy on the way"
-          : "Stored image"
-        : "Rendered from the PDF";
+    : hiRes.state === "ready"
+      ? "Sharp copy from the PDF"
+      : hiRes.state === "rendering"
+        ? "Drawing a sharper copy from the PDF…"
+        : sheet.imageUrl
+          ? "Stored image"
+          : "Rendered from the PDF";
 
   const scale = useMemo(() => resolveScale(takeoff.scale, detail.scaleText ?? sheet.scaleText, space), [takeoff.scale, detail.scaleText, sheet.scaleText, space]);
 
   const changeBoxes = useMemo(() => {
     const c = sheet.change;
-    if (!showChanges || !space || !c || !c.visiblyChanged || !c.boxes.length || !(c.width > 0)) return null;
+    const boxes = c ? drawingOnly(c.boxes) : [];
+    if (!showChanges || !space || !c || !c.visiblyChanged || !boxes.length || !(c.width > 0)) return null;
     const k = space.w / c.width;
     const ky = c.height > 0 ? space.h / c.height : k;
-    return c.boxes.map((b) => ({ x: b.x * k, y: b.y * ky, w: b.w * k, h: b.h * ky }));
+    return boxes.map((b) => ({ x: b.x * k, y: b.y * ky, w: b.w * k, h: b.h * ky }));
   }, [sheet.change, showChanges, space]);
 
   // ---------- item and measurement actions ----------
@@ -534,6 +535,8 @@ function Workspace({ detail, refresh }: { detail: Detail; refresh: () => Promise
               baseSrc={baseSrc}
               baseNote={!sheet.imageUrl ? "Drawing the sheet from the plan set PDF" : null}
               baseLabel={baseLabel}
+              onUpscaled={previousImage ? undefined : wantSharper}
+              regionRenders={hiRes.state !== "rendering"}
               page={previousImage ? null : pdf.page}
               state={takeoff}
               feetPerUnit={scale.feetPerUnit}
@@ -611,9 +614,9 @@ function Workspace({ detail, refresh }: { detail: Detail; refresh: () => Promise
               ) : null}
               {sheet.change?.summary ? <p className="mt-1.5 text-[12px] text-ink-2">What changed: {sheet.change.summary}</p> : null}
               <div className="mt-2 flex flex-wrap gap-1.5">
-                {sheet.change?.boxes.length ? (
+                {sheet.change && drawingOnly(sheet.change.boxes).length ? (
                   <Button size="xs" onClick={() => setShowChanges((v) => !v)} icon={showChanges ? <EyeOff className="size-3.5" aria-hidden /> : <Eye className="size-3.5" aria-hidden />}>
-                    {showChanges ? "Hide changed areas" : `Show ${plural(sheet.change.boxes.length, "changed area")}`}
+                    {showChanges ? "Hide changed areas" : `Show ${plural(drawingOnly(sheet.change.boxes).length, "changed area")}`}
                   </Button>
                 ) : null}
                 {previous?.imageUrl ? (

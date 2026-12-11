@@ -116,6 +116,10 @@ export type SheetViewerProps = {
   baseNote?: string | null;
   /** Where the image on screen comes from, for the status line. */
   baseLabel?: string;
+  /** Called while the view shows the image larger than its pixels (the parent can provide a sharper one). */
+  onUpscaled?: () => void;
+  /** Allow sharp re-renders of the visible region at deep zoom (off while a sharper base image is being drawn). */
+  regionRenders?: boolean;
   page: PdfPage | null;
   state: TakeoffState;
   feetPerUnit: number | null;
@@ -143,6 +147,8 @@ export function SheetViewer(props: SheetViewerProps) {
     baseSrc,
     baseNote,
     baseLabel,
+    onUpscaled,
+    regionRenders = true,
     page,
     state,
     feetPerUnit,
@@ -247,7 +253,11 @@ export function SheetViewer(props: SheetViewerProps) {
   // Sharp view: re-render the visible part of the PDF page when the stored image would be upscaled.
   const dpr = typeof window === "undefined" ? 1 : Math.min(window.devicePixelRatio || 1, 2);
   const imageRes = natural ? natural.w / space.w : 0; // image pixels per sheet unit
-  const needHd = !!page && !!v && space.unit === "pt" && !hdFailed && (imageRes === 0 ? !baseSrc : v.s * dpr > imageRes * 1.08);
+  const upscaled = !!v && imageRes > 0 && v.s * dpr > imageRes * 1.08;
+  const needHd = !!page && !!v && space.unit === "pt" && !hdFailed && regionRenders && (imageRes === 0 ? !baseSrc : upscaled);
+  useEffect(() => {
+    if (upscaled) onUpscaled?.();
+  }, [upscaled, onUpscaled]);
   const taskRef = useRef<RegionTask | null>(null);
   useEffect(() => {
     if (!page || !v || !size || !needHd) return;

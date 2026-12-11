@@ -44,6 +44,17 @@ export async function downscalePng(blob: Blob, targetWidth: number): Promise<{ b
   }
 }
 
+/**
+ * Boxes inside the drawing area. The Engine tags each diff box with a `region`; title block (revision stamp) and margin
+ * (plot date) boxes change on every reissued sheet and are not part of the architect's change.
+ */
+export function drawingOnly<T>(boxes: T[]): T[] {
+  return boxes.filter((b) => {
+    const r = (b as { region?: unknown }).region;
+    return r === undefined || r === "drawing";
+  });
+}
+
 /** Union of all boxes, padded, clamped to the image. Coordinates in the same pixel space as the boxes. */
 export function unionBox(boxes: DiffBox[], width: number, height: number, padFraction = 0.04): DiffBox | null {
   if (!boxes.length) return null;

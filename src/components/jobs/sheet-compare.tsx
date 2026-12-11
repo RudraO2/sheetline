@@ -1,7 +1,7 @@
 "use client";
 import { useId, useMemo, useState, type ReactNode } from "react";
 import type { DiffBox, SheetChange } from "@/lib/types";
-import { unionBox } from "@/lib/client/image";
+import { drawingOnly, unionBox } from "@/lib/client/image";
 import { cn } from "@/lib/client/cn";
 import { Segmented } from "@/components/ui/tabs";
 
@@ -77,14 +77,16 @@ export function SheetCompare({
   newLabel?: string;
 }) {
   const clipId = useId().replace(/:/g, "");
+  // Revision stamps and plot dates also differ between versions; only changes in the drawing area are shown.
+  const boxes = useMemo(() => drawingOnly(change.boxes), [change.boxes]);
   const [mode, setMode] = useState<Mode>(oldUrl ? "swipe" : "new");
-  const [zoom, setZoom] = useState<Zoom>(change.boxes.length ? "change" : "sheet");
+  const [zoom, setZoom] = useState<Zoom>(boxes.length ? "change" : "sheet");
   const [split, setSplit] = useState(50);
   const [showBoxes, setShowBoxes] = useState(true);
   const W = change.width || 2400;
   const H = change.height || 1714;
   const full: DiffBox = { x: 0, y: 0, w: W, h: H };
-  const focus = useMemo(() => unionBox(change.boxes, W, H, 0.03), [change.boxes, W, H]);
+  const focus = useMemo(() => unionBox(boxes, W, H, 0.03), [boxes, W, H]);
   const vb = zoom === "change" && focus ? focus : full;
   const stroke = Math.max(2, vb.w / 400);
   const effectiveMode: Mode = !oldUrl && mode !== "new" ? "new" : mode;
@@ -137,14 +139,14 @@ export function SheetCompare({
             <figcaption className="border-b border-line bg-surface px-3 py-1 text-[12px] font-medium text-muted">{oldLabel}</figcaption>
             <Frame vb={vb} label={`${sheetLabel}, ${oldLabel.toLowerCase()}`}>
               {image(oldUrl)}
-              <Boxes boxes={change.boxes} show={showBoxes} strokeWidth={stroke} />
+              <Boxes boxes={boxes} show={showBoxes} strokeWidth={stroke} />
             </Frame>
           </figure>
           <figure className="bg-white">
             <figcaption className="border-b border-line bg-surface px-3 py-1 text-[12px] font-medium text-muted">{newLabel}</figcaption>
             <Frame vb={vb} label={`${sheetLabel}, ${newLabel.toLowerCase()}`}>
               {image(newUrl)}
-              <Boxes boxes={change.boxes} show={showBoxes} strokeWidth={stroke} />
+              <Boxes boxes={boxes} show={showBoxes} strokeWidth={stroke} />
             </Frame>
           </figure>
         </div>
@@ -175,7 +177,7 @@ export function SheetCompare({
             ) : (
               image(effectiveMode === "old" ? oldUrl : newUrl)
             )}
-            <Boxes boxes={change.boxes} show={showBoxes} strokeWidth={stroke} />
+            <Boxes boxes={boxes} show={showBoxes} strokeWidth={stroke} />
           </Frame>
           {effectiveMode === "swipe" ? (
             <>
@@ -201,8 +203,8 @@ export function SheetCompare({
       )}
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line bg-surface px-3 py-1.5 text-[12px] text-muted">
         <span>
-          {change.boxes.length
-            ? `${change.boxes.length} changed ${change.boxes.length === 1 ? "region" : "regions"} outlined`
+          {boxes.length
+            ? `${boxes.length} changed ${boxes.length === 1 ? "region" : "regions"} outlined`
             : "No changed pixels found between the two versions"}
         </span>
         <span className="font-mono tabular">
