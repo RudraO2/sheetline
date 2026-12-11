@@ -99,7 +99,8 @@ async function main() {
     check(base.job.status === "estimating", "job is estimating after upload", base.job.status);
     check(base.set.fileUrl === "/samples/maine-3843/drawings.pdf", "sample file URL served from /samples");
     const { data: pt } = await db().from("sheets").select("page_text").eq("id", base.sheets[4].id).single();
-    check(pt?.page_text?.items?.length > 100 && pt.page_text.items.every((i: { str: string }) => i.str.trim()), "page_text stored compactly per sheet");
+    const ptItems = ((pt as { page_text?: { items?: { str: string }[] } } | null)?.page_text?.items ?? []) as { str: string }[];
+    check(ptItems.length > 100 && ptItems.every((i) => i.str.trim()), "page_text stored compactly per sheet");
 
     console.log("3. submit: rate card + prepaid credit check");
     await expectHttp(J.submitJob(ws, job.id, {}, deps), 409, "quote_not_accepted");
