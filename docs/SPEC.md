@@ -99,13 +99,17 @@ Shared types: `src/lib/types.ts`. Cross-owner function signatures: `src/lib/cont
 | `/api/jobs/[id]/sets` | POST | Data | `{ kind: "base"|"addendum", path, fileName, pages, pagesText: PageText[] }` → `{ set, sheets }` (runs AI index / addendum parse through Engine contracts) |
 | `/api/sheets/[id]/render` | POST | Data | `{ path }` registers the uploaded PNG render of a sheet |
 | `/api/sheets/[id]/change` | POST | Data | `{ boxes, ratio, cropPaths? }` → stores diff, asks Engine for change summary |
-| `/api/sheets/[id]/assist` | GET | Engine | → `{ suggestions: TakeoffSuggestion[] }` |
+| `/api/ai/assist` | POST | Engine | `{ sheetId }` → `{ suggestions: TakeoffSuggestion[] }` (reads `sheets.page_text`, caches in `sheets.assist`) |
+| `/api/jobs/[id]/submit` | POST | Data | → queues trade-relevant sheets; prepaid tier: 402 `{ error, needCents }` if estimate > credits available |
+| `/api/jobs/[id]/expire` | POST | Data | demo only: moves this job's sheet due times into the past so the next delivery is late |
 | `/api/sheets/[id]/deliver` | POST | Data | `{ quantities: QuantityInput[] }` → records usage via `stripeRecordUsage`, late → `stripeGrantLateCredit` |
 | `/api/desk/queue` | GET | Data | → `{ sheets: DeskSheetView[] }` |
 | `/api/ai/*` | POST | Engine | internal helpers if needed by the UI |
 
 ## Database (applied migration `001_core`, see `supabase/migrations/001_core.sql`)
-Tables: `workspaces`, `jobs`, `plan_sets`, `sheets`, `quantities`, `usage_events`, `credits`, `invoices`, `stripe_events`. All ids are uuid except Stripe ids. Read the SQL for columns.
+Tables: `workspaces`, `jobs`, `plan_sets`, `sheets`, `quantities`, `usage_events`, `credits`, `invoices`, `stripe_events`. All ids are uuid except Stripe ids. Read the SQL for columns. Migration `002_sheet_page_text` adds `sheets.page_text jsonb` (the PageText of that page, stored at set registration so AI assist can run later), `workspaces.last_seen_at`, `workspaces.demo`.
+
+Shared server helpers already written: `src/lib/db/client.ts` (`db()`, `signedUrl()`), `src/lib/session.ts` (`currentWorkspaceId()`, `createSessionToken()`, `SESSION_COOKIE`, `sessionCookieOptions`), `src/lib/domain/pricing.ts` (prices and `formatUsd`).
 
 ## Demo data
 `public/samples/maine-3843/` (State of Maine Bureau of General Services, project 3843, public bid documents from https://www.maine.gov/dafs/bgs/node/42): `drawings.pdf` (base set), `addendum-1.pdf` (replaces AE101, AE501), `addendum-2.pdf` (replaces AD101, AE101, AE501), `addendum-3.pdf` (specs only, bid date moved). `demo-data/maine-3809/` has a bigger 59-sheet set for scale testing (not served).

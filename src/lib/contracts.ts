@@ -38,6 +38,9 @@ export type StripeContracts = {
     identifier: string;
   }): Promise<{ ok: boolean; error?: string; timestamp: number }>;
 
+  /** Credits the customer can still spend this period, in cents (Stripe credit balance summary, available balance, USD). */
+  stripeAvailableCreditCents(customerId: string): Promise<number>;
+
   /** Credits back a late sheet: promotional credit grant scoped to the meter's price if the period is open, else a credit note on the invoice. */
   stripeGrantLateCredit(input: {
     workspaceId: string;

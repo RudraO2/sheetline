@@ -9,5 +9,6 @@ const todo = (name: string) => () => {
 export const stripeCreateCustomerWithClockAndQuote: StripeContracts["stripeCreateCustomerWithClockAndQuote"] = todo("stripeCreateCustomerWithClockAndQuote");
 export const stripeUpdateCustomer: StripeContracts["stripeUpdateCustomer"] = todo("stripeUpdateCustomer");
 export const stripeClockNow: StripeContracts["stripeClockNow"] = async () => new Date();
+export const stripeAvailableCreditCents: StripeContracts["stripeAvailableCreditCents"] = async () => 0;
 export const stripeRecordUsage: StripeContracts["stripeRecordUsage"] = todo("stripeRecordUsage");
 export const stripeGrantLateCredit: StripeContracts["stripeGrantLateCredit"] = todo("stripeGrantLateCredit");
