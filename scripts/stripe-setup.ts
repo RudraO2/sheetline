@@ -67,8 +67,9 @@ const PMC_NAME = "Sheetline cards only";
 async function ensureProduct(p: { id: string; name: string; description: string }): Promise<string> {
   try {
     const existing = await stripe.products.retrieve(p.id);
-    if (existing.name !== p.name || existing.description !== p.description || !existing.active || existing.unit_label !== "sheet") {
-      await stripe.products.update(p.id, { name: p.name, description: p.description, active: true, unit_label: "sheet" });
+    // No unit label: Stripe prints it raw ("60 sheet x ...", and "$250.00 per sheet" for the pack), so lines read better without.
+    if (existing.name !== p.name || existing.description !== p.description || !existing.active || existing.unit_label) {
+      await stripe.products.update(p.id, { name: p.name, description: p.description, active: true, unit_label: "" });
       console.log(`product ${p.id}: updated`);
     } else {
       console.log(`product ${p.id}: exists`);
@@ -81,7 +82,6 @@ async function ensureProduct(p: { id: string; name: string; description: string 
       id: p.id,
       name: p.name,
       description: p.description,
-      unit_label: "sheet",
       metadata: { app: "sheetline" },
     });
     console.log(`product ${created.id}: created`);

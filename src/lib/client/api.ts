@@ -14,6 +14,7 @@ import type {
   TakeoffSuggestion,
   WorkspaceView,
 } from "@/lib/types";
+import { noteClockNow } from "./clock";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -65,6 +66,7 @@ export async function call<T = Json>(method: "GET" | "POST" | "PATCH" | "PUT" | 
     throw new ApiError(message, res.status, json);
   }
   if (!json) throw new ApiError(`${path} returned an empty or non-JSON answer.`, res.status, null);
+  if (json && typeof json.clockNow === "string") noteClockNow(json.clockNow);
   return json as T;
 }
 
@@ -165,9 +167,14 @@ export function normalizeClock(json: unknown): ClockStatus {
   };
 }
 
-export const getClock = async () => normalizeClock(await call("GET", "/api/demo/clock"));
+function noted(c: ClockStatus) {
+  noteClockNow(c.frozenTime);
+  return c;
+}
 
-export const closeMonth = async () => normalizeClock(await call("POST", "/api/demo/clock", { action: "close_month" }));
+export const getClock = async () => noted(normalizeClock(await call("GET", "/api/demo/clock")));
+
+export const closeMonth = async () => noted(normalizeClock(await call("POST", "/api/demo/clock", { action: "close_month" })));
 
 export const resetSandbox = () => call<Json>("POST", "/api/demo/reset", {});
 
