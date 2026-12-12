@@ -389,7 +389,7 @@ function RateCardStep({ workspace, locked }: { workspace: WorkspaceView; locked:
         re-measured because of a {words.addendum} is billed at the revised-sheet price.
       </p>
       <div className="rounded-lg border border-line px-4 py-1">
-        <RateTable currency={workspace.currency} />
+        <RateTable currency={workspace.currency} board={words.board} />
       </div>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px]">
         <a

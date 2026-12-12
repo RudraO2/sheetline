@@ -20,14 +20,14 @@ export type RateRow = {
   zero?: boolean;
 };
 
-export function takeoffTierRows(currency?: string | null): RateRow[] {
+export function takeoffTierRows(currency?: string | null, board = "drywall"): RateRow[] {
   let from = 1;
   return rateCard(currency).takeoffTiers.map((t, i) => {
     const label = Number.isFinite(t.upTo) ? `sheets ${from}–${t.upTo} in a month` : `sheet ${from} and up in a month`;
     const row: RateRow = {
       key: `tier-${i}`,
       what: `First takeoff, ${label}`,
-      detail: i === 0 ? "Each sheet that matters for drywall or paint." : undefined,
+      detail: i === 0 ? `Each sheet that matters for ${board} or paint.` : undefined,
       price: formatMoney(t.cents, currency),
       unit: "per sheet",
       meter: "sheets_taken_off",
@@ -37,11 +37,11 @@ export function takeoffTierRows(currency?: string | null): RateRow[] {
   });
 }
 
-export function rateRows(currency?: string | null): RateRow[] {
+export function rateRows(currency?: string | null, board = "drywall"): RateRow[] {
   const rc = rateCard(currency);
   const zero = formatMoneyShort(0, currency);
   return [
-    ...takeoffTierRows(currency),
+    ...takeoffTierRows(currency, board),
     {
       key: "revised",
       what: "Re-takeoff of a sheet the architect replaced in an addendum",
@@ -60,7 +60,7 @@ export function rateRows(currency?: string | null): RateRow[] {
     },
     {
       key: "not-trade",
-      what: "Sheets outside drywall and paint",
+      what: `Sheets outside ${board} and paint`,
       detail: "Structural, mechanical, electrical, plumbing, civil, site, specification pages, cover.",
       price: zero,
       meter: null,
@@ -91,12 +91,15 @@ export function RateTable({
   showMeters = true,
   className,
   currency,
+  board,
 }: {
   showMeters?: boolean;
   className?: string;
   currency?: string | null;
+  /** Trade word for the board: "drywall" (US, Canada) or "plasterboard" (UK, Ireland, Australia, New Zealand). */
+  board?: string;
 }) {
-  const rows = rateRows(currency);
+  const rows = rateRows(currency, board);
   return (
     <div className={cn("overflow-x-auto", className)}>
       <table className="w-full border-collapse text-left text-[14px]">
