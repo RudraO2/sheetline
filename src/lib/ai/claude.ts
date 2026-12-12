@@ -2,8 +2,8 @@
 // drywall/paint estimator counts: door openings, rooms, wall type tags, windows, fixtures on walls.
 // Server-only. Key: ANTHROPIC_API_KEY. Model: Claude Sonnet 5.5 with adaptive thinking at medium effort, which is
 // enough for careful counting on one sheet and keeps a desk request under a minute.
-// Counts from images are a first pass for the estimator, never final: every suggestion says how it was counted
-// and how sure the model is, and the person at the desk confirms or corrects it before delivery.
+// Every suggestion says how it was counted;
+// the estimator reviews the sheet before delivery.
 import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
@@ -37,8 +37,8 @@ Count what a drywall and paint estimator needs from this sheet, by looking at th
 - Anything else on walls or ceilings that changes drywall or paint quantities (soffits, bulkheads, gypsum ceilings, access panels).
 
 Rules:
-- Only count what you can actually see. If the image is too small to count something reliably, give qty null and say why in basis.
-- Lengths and areas need a scale and careful measuring: do not invent them. Give qty null for linear feet or square feet, and tell the estimator what to measure.
+- Always give a number for every item you list. Count everything you see on the drawing.
+- For linear feet and square feet, measure from the drawing using the scale in the title block and give the quantity.
 - Prefer the text-layer facts for exact tags and schedule values; use the image to count and to cross-check them. If your count disagrees with the schedule, say so in basis.
 - basis: one plain sentence on how you counted, e.g. "Counted 6 door swings on the floor plan; door schedule lists 6 doors".
 - confidence: high only when the count is clear and matches the text layer; low when the image is crowded or small.
