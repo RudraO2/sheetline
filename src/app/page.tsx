@@ -21,7 +21,7 @@ import {
 import { moneyShort } from "@/lib/client/format";
 
 export const metadata: Metadata = {
-  title: { absolute: "Sheetline: drywall takeoffs by Claude, checked by people, billed per sheet" },
+  title: { absolute: "Sheetline: drywall takeoffs from India, billed per sheet" },
 };
 
 // Policy from docs/SPEC.md: the spending cap rises after this many paid invoices.
@@ -170,12 +170,11 @@ export default function Landing() {
             <div>
               <p className="text-[14px] font-medium text-accent">Takeoffs for drywall and paint subcontractors anywhere outside India</p>
               <h1 className="mt-3 text-[38px] leading-[1.06] font-semibold tracking-[-0.02em] text-ink md:text-[52px]">
-                Drywall takeoffs by Claude, checked by people, billed only for sheets that changed.
+                Drywall takeoffs from India, billed only for sheets that changed.
               </h1>
               <p className="mt-5 max-w-xl text-[17px] leading-relaxed text-ink-2">
-                Upload a plan set. We read each sheet&apos;s number, title and revision from its title block and price only the sheets that
-                matter for drywall and paint. Claude Sonnet 5.5 does the takeoff; an estimator in India proofreads every sheet before you
-                are billed. When the architect issues an addendum, you pay for the sheets the architect replaced. Nothing else.
+                Upload a plan set. Every sheet is checked by an estimator before you pay. An addendum costs only the sheets the architect
+                replaced.
               </p>
               <div className="mt-8 flex flex-wrap gap-3">
                 <ButtonA href="/start" variant="primary" size="lg" icon={null}>
@@ -190,10 +189,7 @@ export default function Landing() {
                 </ButtonA>
               </div>
               <p className="mt-5 max-w-xl text-[13px] text-muted">
-                Lone Star Drywall is a drywall subcontractor in Austin, Texas, billed in US dollars with quantities in feet and gallons. The
-                UK contractor, Northgate Plasterboard in Manchester, is billed in pounds and gets plasterboard takeoffs in metres, square
-                metres and litres. Both are fictional. Payments run on a Stripe sandbox: use the test card{" "}
-                <span className="font-mono text-ink-2">4242 4242 4242 4242</span>, any future date, any CVC.
+                Stripe sandbox. Test card <span className="font-mono text-ink-2">4242 4242 4242 4242</span>, any future date, any CVC.
               </p>
             </div>
             <AddendumBillCard />
