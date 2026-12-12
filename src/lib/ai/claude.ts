@@ -9,22 +9,33 @@ import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import type { SheetIndexEntry, TakeoffSuggestion } from "@/lib/types";
+import { isImperialScale, parseScale } from "@/lib/takeoff/scale";
+
+/** Takeoff units of the customer's workspace: imperial (LF, SF, gal) or metric (m, m², L). */
+export type TakeoffUnits = "imperial" | "metric";
+const M_PER_FT = 0.3048;
 
 export const CLAUDE_VISION_MODEL = "claude-sonnet-5-5";
 
-const VisionSchema = z.object({
-  sheet_kind: z.string(),
-  suggestions: z.array(
-    z.object({
-      item: z.string(),
-      unit: z.enum(["LF", "SF", "EA", "BOARDS", "GAL"]),
-      qty: z.number().nullable(),
-      basis: z.string(),
-      confidence: z.enum(["high", "medium", "low"]),
-    }),
-  ),
-  notes_for_estimator: z.array(z.string()),
-});
+const visionSchema = (units: TakeoffUnits) =>
+  z.object({
+    sheet_kind: z.string(),
+    suggestions: z.array(
+      z.object({
+        item: z.string(),
+        unit: units === "metric" ? z.enum(["M", "M2", "EA", "BOARDS", "L"]) : z.enum(["LF", "SF", "EA", "BOARDS", "GAL"]),
+        qty: z.number().nullable(),
+        basis: z.string(),
+        confidence: z.enum(["high", "medium", "low"]),
+      }),
+    ),
+    notes_for_estimator: z.array(z.string()),
+  });
+
+/** Added to the user message on metric workspaces; the imperial prompt is unchanged. */
+const METRIC_UNITS_NOTE = `Units: this customer works in metric. Give lengths in metres (unit M), areas in square metres (unit M2), paint in
+litres (unit L) and counts as EA. If the drawing is in feet and inches, measure with its imperial scale, convert
+(1 ft = 0.3048 m, 1 SF = 0.0929 m2) and say "converted from feet" in basis.`;
 
 const SYSTEM = `You help an estimating desk in India do drywall and paint quantity takeoffs for subcontractors outside India.
 You are shown one construction drawing sheet as an image, plus facts already read from the sheet's PDF text layer.
@@ -60,7 +71,10 @@ export async function claudeVisionTakeoff(input: {
   pngBase64: string;
   sheet: Pick<SheetIndexEntry, "sheetNumber" | "title" | "discipline" | "scaleText">;
   textFacts: TakeoffSuggestion[];
+  /** Workspace units; default imperial. */
+  units?: TakeoffUnits;
 }): Promise<{ suggestions: TakeoffSuggestion[]; notes: string[]; model: string }> {
+  const units: TakeoffUnits = input.units ?? "imperial";
   const facts = input.textFacts.length
     ? input.textFacts.map((s) => `- ${s.item}: ${s.qty ?? "to measure"} ${s.unit} (${s.basis})`).join("\n")
     : "- none found in the text layer";
@@ -68,7 +82,7 @@ export async function claudeVisionTakeoff(input: {
     model: CLAUDE_VISION_MODEL,
     max_tokens: 16000,
     thinking: { type: "adaptive" },
-    output_config: { effort: "medium", format: zodOutputFormat(VisionSchema) },
+    output_config: { effort: "medium", format: zodOutputFormat(visionSchema(units)) },
     system: SYSTEM,
     messages: [
       {
@@ -82,7 +96,7 @@ export async function claudeVisionTakeoff(input: {
 Facts already read from the PDF text layer:
 ${facts}
 
-Count the drywall and paint items on this sheet.`,
+Count the drywall and paint items on this sheet.${units === "metric" ? `\n\n${METRIC_UNITS_NOTE}` : ""}`,
           },
         ],
       },
@@ -134,15 +148,55 @@ const AutoSchema = z.object({
   notes_for_reviewer: z.array(z.string()),
 });
 
+/** Metric run: lengths in metres, areas in m², wall height in metres, and which units the drawing itself uses. */
+const AutoSchemaMetric = z.object({
+  sheet_kind: z.string(),
+  drawing_units: z.enum(["metric", "imperial", "unknown"]),
+  scale_used: z.string().nullable(),
+  wall_height_m: z.number().nullable(),
+  wall_height_from_sheet: z.boolean(),
+  wall_height_basis: z.string(),
+  partitions: z.array(
+    z.object({
+      type: z.string(),
+      description: z.string(),
+      length_m: z.number(),
+      faces: z.number(),
+      layers_per_face: z.number(),
+      paint_faces: z.number(),
+      basis: z.string(),
+      confidence: z.enum(["high", "medium", "low"]),
+    }),
+  ),
+  items: z.array(
+    z.object({
+      item: z.string(),
+      unit: z.enum(["M", "M2", "EA"]),
+      qty: z.number(),
+      category: z.enum(["door", "frame", "room", "ceiling", "opening", "soffit", "patch", "paint", "other"]),
+      basis: z.string(),
+      confidence: z.enum(["high", "medium", "low"]),
+    }),
+  ),
+  notes_for_reviewer: z.array(z.string()),
+});
+
 export type ClaudeAutoTakeoff = {
   sheetKind: string;
   scaleUsed: string | null;
+  /** Feet. Metric runs fill it too (converted), so imperial callers keep working. */
   wallHeightFt: number | null;
+  /** Metres, on metric runs. */
+  wallHeightM?: number | null;
   wallHeightBasis: string;
-  partitions: { type: string; description: string; lengthLf: number; faces: number; layersPerFace: number; paintFaces: number; basis: string; confidence: "high" | "medium" | "low" }[];
-  items: { item: string; unit: "LF" | "SF" | "EA"; qty: number; category: string; basis: string; confidence: "high" | "medium" | "low" }[];
+  /** lengthLf is always set; metric runs also set lengthM (the number Claude gave). */
+  partitions: { type: string; description: string; lengthLf: number; lengthM?: number; faces: number; layersPerFace: number; paintFaces: number; basis: string; confidence: "high" | "medium" | "low" }[];
+  items: { item: string; unit: "LF" | "SF" | "EA" | "M" | "M2"; qty: number; category: string; basis: string; confidence: "high" | "medium" | "low" }[];
   notes: string[];
   model: string;
+  units?: TakeoffUnits;
+  /** Units the drawing is dimensioned in, as Claude and the printed scale see it (metric runs only). */
+  drawingUnits?: "metric" | "imperial" | "unknown";
 };
 
 const AUTO_SYSTEM = `You are the first estimator on a drywall and paint takeoff desk for subcontractors outside India. You do the whole takeoff of
@@ -179,6 +233,49 @@ Rules:
 - Plain English, no filler. At most 12 partitions and 25 items. notes_for_reviewer: at most 5 short notes on what to
   double-check.`;
 
+const AUTO_SYSTEM_METRIC = `You are the first estimator on a drywall and paint takeoff desk for subcontractors outside India. You do the whole takeoff of
+one construction drawing sheet. An estimator in India proofreads every line you produce against the drawing before the
+customer sees it or is billed, so be complete and honest about how you got each number.
+
+This customer works in METRIC units: every length in metres, every area in square metres, the wall height in metres.
+
+You get the sheet as an image and facts already read from the sheet's PDF text layer (door schedule rows, door tags,
+room names, wall type legend, notes, ceiling heights).
+
+Produce:
+1. partitions: one entry per wall (partition) type that gets plasterboard / gypsum board on this sheet. length_m is the
+   total length in metres of that wall type measured on the plan with the drawing scale. faces = sides that get board
+   (1 or 2). layers_per_face = layers of board per side (1 unless the legend says 2 layers). paint_faces = sides that
+   get paint (0, 1 or 2). When walls carry no type tags, use type "Typical interior partition" and measure all new
+   interior partitions together. Skip walls that are existing to remain, masonry or glass unless they get new board.
+2. items: counts and areas: doors and frames to paint (EA), rooms or spaces (EA), board ceilings or bulkheads (M2),
+   wall openings that reduce board (EA), patching (M2 or EA), anything else that changes drywall or paint quantities.
+   Lengths use unit M, areas M2, counts EA.
+3. wall_height_m: the partition height in metres, from a ceiling height, wall section, legend note or the reflected
+   ceiling plan, with wall_height_from_sheet true. A door height is not a wall height. If the sheet does not give a wall
+   or ceiling height, return null with wall_height_from_sheet false and say so in wall_height_basis (the desk then uses
+   a stated default).
+4. drawing_units: "metric" when the drawing is dimensioned in mm or m (scales like 1:50, 1:100), "imperial" when it is
+   in feet and inches (scales like 1/8" = 1'-0"), "unknown" when you cannot tell.
+5. Every item must have a quantity above zero. Something you noticed but could not quantify goes in notes_for_reviewer.
+
+Rules:
+- Every number must come from this sheet. Measure lengths with the scale printed on the sheet (scale_used). A metric
+  scale note may name the paper size ("1:100 @ A1"); the page you see is that sheet. If there is no usable scale,
+  estimate from door widths (a single door leaf is usually about 0.9 m) and say so in basis.
+- If the drawing is in feet and inches, measure in feet with its imperial scale, then convert to metres
+  (1 ft = 0.3048 m, 1 SF = 0.0929 m2) and say "converted from feet" in basis with the feet figure, e.g.
+  "Type A walls measured at 1/8 in = 1 ft: 176 ft, converted from feet = 53.6 m".
+- Prefer the text-layer facts for exact tags and schedule values; use the image to count and to measure. If your count
+  disagrees with the schedule, give your count and say so in basis.
+- basis: one plain sentence a reviewer can check, e.g. "Type A walls along the corridor and rooms 101-104, measured at
+  1:100: 14.2 + 11.6 + 15.8 + 12.2 m".
+- confidence: high only when the drawing is clear and matches the text layer; low when the image is crowded or small.
+- Do not compute boards, studs, track or paint litres; the desk software derives them from your lengths.
+- If the sheet has no drywall or paint work (for example a site plan), return empty lists and explain in notes.
+- Plain English, no filler. At most 12 partitions and 25 items. notes_for_reviewer: at most 5 short notes on what to
+  double-check.`;
+
 let autoClient: Anthropic | null = null;
 function anthropicAuto(): Anthropic {
   if (!process.env.ANTHROPIC_API_KEY) throw new Error("ANTHROPIC_API_KEY is not set");
@@ -196,7 +293,10 @@ export async function claudeAutoTakeoff(input: {
   sheet: Pick<SheetIndexEntry, "sheetNumber" | "title" | "discipline" | "scaleText">;
   textFacts: TakeoffSuggestion[];
   factsDigest: string;
+  /** Workspace units; default imperial (the imperial prompt and schema are unchanged). */
+  units?: TakeoffUnits;
 }): Promise<ClaudeAutoTakeoff> {
+  if (input.units === "metric") return claudeAutoTakeoffMetric(input);
   const facts = input.textFacts.length
     ? input.textFacts.map((s) => `- ${s.item}: ${s.qty ?? "to measure"} ${s.unit} (${s.basis})`).join("\n")
     : "- no countable facts found in the text layer";
@@ -257,5 +357,104 @@ Do the drywall and paint takeoff of this sheet.`,
       .map((i) => ({ item: i.item.trim(), unit: i.unit, qty: Math.round(i.qty * 10) / 10, category: i.category, basis: i.basis, confidence: i.confidence })),
     notes: p.notes_for_reviewer.slice(0, 5),
     model: response.model,
+  };
+}
+
+/** The metric run: same job, lengths in metres. Imperial drawings are measured in feet and converted, and say so. */
+async function claudeAutoTakeoffMetric(input: {
+  pngBase64: string;
+  sheet: Pick<SheetIndexEntry, "sheetNumber" | "title" | "discipline" | "scaleText">;
+  textFacts: TakeoffSuggestion[];
+  factsDigest: string;
+}): Promise<ClaudeAutoTakeoff> {
+  const facts = input.textFacts.length
+    ? input.textFacts.map((s) => `- ${s.item}: ${s.qty ?? "to measure"} ${s.unit} (${s.basis})`).join("\n")
+    : "- no countable facts found in the text layer";
+  const printed = parseScale(input.sheet.scaleText);
+  const scaleLine = printed
+    ? isImperialScale(printed)
+      ? `${input.sheet.scaleText} (feet and inches: measure in feet, then convert to metres)`
+      : input.sheet.scaleText
+    : (input.sheet.scaleText ?? "not found");
+  const response = await anthropicAuto().messages.parse({
+    model: CLAUDE_VISION_MODEL,
+    max_tokens: 24000,
+    thinking: { type: "adaptive" },
+    output_config: { effort: "medium", format: zodOutputFormat(AutoSchemaMetric) },
+    system: AUTO_SYSTEM_METRIC,
+    messages: [
+      {
+        role: "user",
+        content: [
+          { type: "image", source: { type: "base64", media_type: "image/png", data: input.pngBase64 } },
+          {
+            type: "text",
+            text: `Sheet ${input.sheet.sheetNumber ?? "(no number)"}: ${input.sheet.title ?? "(no title)"}. Discipline: ${input.sheet.discipline}. Scale from the title block: ${scaleLine}.
+
+Countable facts from the PDF text layer:
+${facts}
+
+Text layer digest (legend, notes, schedule, rooms):
+${input.factsDigest || "(empty)"}
+
+Do the drywall and paint takeoff of this sheet in metres and square metres.`,
+          },
+        ],
+      },
+    ],
+  });
+  if (response.stop_reason === "refusal") throw new Error("Claude declined to read this sheet");
+  if (response.stop_reason === "max_tokens") throw new Error("Claude ran out of room before finishing the takeoff");
+  const p = response.parsed_output;
+  if (!p) throw new Error(`Claude returned no usable takeoff (stop: ${response.stop_reason})`);
+  const okNum = (n: number) => Number.isFinite(n) && n >= 0;
+  const clampInt = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, Math.round(Number.isFinite(n) ? n : lo)));
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  // The drawing is imperial when the printed scale is in feet, or Claude says so.
+  const drawingUnits: "metric" | "imperial" | "unknown" = isImperialScale(printed) ? "imperial" : printed?.kind === "metric" ? "metric" : p.drawing_units;
+  const converted = drawingUnits === "imperial";
+  const note = (basis: string) =>
+    converted && !/convert/i.test(basis) ? `${basis.replace(/\.?\s*$/, ".")} Measured on an imperial drawing in feet and converted to metres (1 ft = 0.3048 m).` : basis;
+  const heightM = p.wall_height_from_sheet && p.wall_height_m !== null && p.wall_height_m >= 2.2 && p.wall_height_m <= 12 ? r2(p.wall_height_m) : null;
+  const notes = p.notes_for_reviewer.slice(0, converted ? 4 : 5);
+  if (converted) notes.unshift("This drawing is in feet and inches; Claude measured in feet and converted to metres. Check the scale before approving.");
+  return {
+    sheetKind: p.sheet_kind,
+    scaleUsed: p.scale_used,
+    wallHeightFt: heightM === null ? null : r2(heightM / M_PER_FT),
+    wallHeightM: heightM,
+    wallHeightBasis: p.wall_height_basis,
+    partitions: p.partitions
+      .filter((w) => okNum(w.length_m) && w.length_m > 0)
+      .slice(0, 12)
+      .map((w) => {
+        const m = r2(w.length_m);
+        return {
+          type: w.type.trim() || "Partition",
+          description: w.description.trim(),
+          lengthM: m,
+          lengthLf: Math.round((m / M_PER_FT) * 10) / 10,
+          faces: clampInt(w.faces, 1, 2),
+          layersPerFace: clampInt(w.layers_per_face, 1, 3),
+          paintFaces: clampInt(w.paint_faces, 0, 2),
+          basis: note(w.basis),
+          confidence: w.confidence,
+        };
+      }),
+    items: p.items
+      .filter((i) => okNum(i.qty) && i.qty > 0)
+      .slice(0, 25)
+      .map((i) => ({
+        item: i.item.trim(),
+        unit: i.unit,
+        qty: i.unit === "EA" ? Math.round(i.qty * 10) / 10 : r2(i.qty),
+        category: i.category,
+        basis: i.unit === "EA" ? i.basis : note(i.basis),
+        confidence: i.confidence,
+      })),
+    notes,
+    model: response.model,
+    units: "metric",
+    drawingUnits,
   };
 }

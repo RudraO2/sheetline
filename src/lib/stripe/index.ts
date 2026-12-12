@@ -5,7 +5,9 @@ import type Stripe from "stripe";
 import type { StripeContracts } from "../contracts";
 import type { Address } from "../types";
 import { stripe, stripeErrorMessage } from "./client";
-import { METER_PRICE } from "./catalog";
+import { meterPrice } from "./catalog";
+import { postalOptional } from "../domain/locale";
+import { toCurrency } from "../domain/pricing";
 import {
   availableAfterUsage,
   clockNowSec,
@@ -20,14 +22,14 @@ import {
 import { linePriceId } from "./format";
 import { cleanupStaleClocks } from "./housekeeping";
 import { createRateCardQuote, warmQuotePdf } from "./quote";
-import { loadWorkspace, usageForSheet, workspaceByCustomer } from "./store";
+import { loadWorkspace, updateWorkspace, usageForSheet, workspaceByCustomer } from "./store";
 
 export { createRateCardQuote };
 
 export const QUOTE_PDF_ROUTE = "/api/quote/pdf";
 
 function assertExportAddress(address: Address) {
-  if (!address.line1 || !address.city || !address.postal_code || !address.country) {
+  if (!address.line1 || !address.city || !address.country || (!address.postal_code && !postalOptional(address.country))) {
     throw new Error("A full billing address (street, city, postal code, country) is needed before billing can be set up.");
   }
   if (address.country.toUpperCase() === "IN") {
@@ -41,7 +43,7 @@ function stripeAddress(a: Address): Stripe.AddressParam {
     line2: a.line2 || undefined,
     city: a.city,
     state: a.state || undefined,
-    postal_code: a.postal_code,
+    postal_code: a.postal_code || undefined,
     country: a.country.toUpperCase(),
   };
 }
@@ -69,7 +71,7 @@ export const stripeCreateCustomerWithClockAndQuote: StripeContracts["stripeCreat
       ...(input.contactName ? { individual_name: input.contactName } : {}),
       ...(input.email ? { email: input.email } : {}),
       address: stripeAddress(input.address),
-      preferred_locales: ["en-US"],
+      preferred_locales: [input.address.country.toUpperCase() === "US" ? "en-US" : input.address.country.toUpperCase() === "GB" ? "en-GB" : "en"],
       description: "Sheetline takeoff customer (sandbox demo)",
       test_clock: clock.id,
       metadata: { workspace_id: input.workspaceId, app: "sheetline", ...(input.contactName ? { contact_name: input.contactName } : {}) },
@@ -79,7 +81,7 @@ export const stripeCreateCustomerWithClockAndQuote: StripeContracts["stripeCreat
   let quoteId: string | null = null;
   let quotePdfUrl: string | null = null;
   try {
-    const quote = await createRateCardQuote(customer.id, input.workspaceId);
+    const quote = await createRateCardQuote(customer.id, input.workspaceId, "", toCurrency(input.currency));
     quoteId = quote.id;
     quotePdfUrl = QUOTE_PDF_ROUTE;
     warmQuotePdf(input.workspaceId, quote.id);
@@ -154,8 +156,9 @@ export const stripeAvailableCreditCents: StripeContracts["stripeAvailableCreditC
  * Does not insert a `credits` row: the deliver flow (owner: Data) owns that row and stores the id returned here.
  */
 export const stripeGrantLateCredit: StripeContracts["stripeGrantLateCredit"] = async (input) => {
-  const priceId = METER_PRICE[input.meter];
   const ws = await loadWorkspace(input.workspaceId);
+  const currency = toCurrency(ws?.currency);
+  const priceId = meterPrice(input.meter, currency);
   const subId = ws?.stripe_subscription_id ?? null;
   const period = subscriptionPeriod(await retrieveSubscription(subId).catch(() => null));
   const usage = ws ? await usageForSheet(ws.id, input.sheetId, input.meter).catch(() => null) : null;
@@ -163,7 +166,7 @@ export const stripeGrantLateCredit: StripeContracts["stripeGrantLateCredit"] = a
   const meta = { workspace_id: input.workspaceId, kind: "late", sheet_id: input.sheetId, meter: input.meter };
 
   if (period && billedAt !== null && billedAt < period.start) {
-    const viaNote = await creditInvoicedSheet({ ...input, priceId, billedAt, meta }).catch((err) => {
+    const viaNote = await creditInvoicedSheet({ ...input, priceId, currency, billedAt, meta }).catch((err) => {
       console.error("[stripe] late credit note failed, using a credit grant", stripeErrorMessage(err));
       return null;
     });
@@ -175,6 +178,7 @@ export const stripeGrantLateCredit: StripeContracts["stripeGrantLateCredit"] = a
     name: input.label,
     category: "promotional",
     amountCents: input.amountCents,
+    currency,
     prices: [priceId],
     metadata: meta,
     idempotencyKey: `sl-late-${input.sheetId}-${input.meter}`,
@@ -189,6 +193,7 @@ async function creditInvoicedSheet(input: {
   label: string;
   sheetId: string;
   priceId: string;
+  currency: string;
   billedAt: number;
   meta: Record<string, string>;
 }): Promise<{ type: "credit_note" | "credit_grant"; id: string } | null> {
@@ -234,6 +239,7 @@ async function creditInvoicedSheet(input: {
       name: `${input.label} (prepaid credits returned)`,
       category: "promotional",
       amountCents: creditShare,
+      currency: input.currency,
       prices: [input.priceId],
       metadata: { ...input.meta, credit_note: note?.id ?? "" },
       idempotencyKey: `sl-late-rest-${input.sheetId}-${input.priceId}`,
@@ -243,4 +249,32 @@ async function creditInvoicedSheet(input: {
     return { type: "credit_note", id: note.id };
   }
   return grant ? { type: "credit_grant", id: grant.id } : null;
+}
+
+/**
+ * Puts the rate card quote in the workspace's billing currency (`workspaces.currency`), after the customer changed the
+ * billing country at onboarding. Cancels the open quote and finalizes a new one with that currency's metered prices.
+ * Refused once the rate card is accepted: Stripe fixes a customer's currency with the first subscription.
+ */
+export async function stripeRateCardForCurrency(workspaceId: string): Promise<{ quoteId: string; currency: string; replaced: boolean }> {
+  const ws = await loadWorkspace(workspaceId);
+  if (!ws?.stripe_customer_id) throw new Error("Billing is not set up for this workspace yet.");
+  const currency = toCurrency(ws.currency);
+  if (ws.stripe_subscription_id) {
+    const sub = await retrieveSubscription(ws.stripe_subscription_id).catch(() => null);
+    if (sub && sub.status !== "canceled" && sub.status !== "incomplete_expired") {
+      if (sub.currency === currency) return { quoteId: ws.stripe_quote_id ?? "", currency, replaced: false };
+      throw new Error(`The rate card is already accepted in ${sub.currency.toUpperCase()}. The billing currency cannot change after that.`);
+    }
+  }
+  const s = stripe();
+  const old = ws.stripe_quote_id ? await s.quotes.retrieve(ws.stripe_quote_id).catch(() => null) : null;
+  if (old && old.currency === currency && (old.status === "open" || old.status === "draft")) {
+    return { quoteId: old.id, currency, replaced: false };
+  }
+  if (old && (old.status === "open" || old.status === "draft")) await s.quotes.cancel(old.id).catch(() => null);
+  const quote = await createRateCardQuote(ws.stripe_customer_id, ws.id, `-${currency}-${Date.now()}`, currency);
+  await updateWorkspace(ws.id, { stripe_quote_id: quote.id, quote_status: quote.status, quote_pdf_url: QUOTE_PDF_ROUTE });
+  warmQuotePdf(ws.id, quote.id);
+  return { quoteId: quote.id, currency, replaced: true };
 }

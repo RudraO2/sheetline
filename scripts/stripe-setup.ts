@@ -7,8 +7,12 @@
 // - products: takeoff (named "Sheetline takeoff"), revised sheet, rush surcharge, 50-sheet pack
 //   (one product per metered price so every invoice line names its reason: taken off / revised / rush)
 // - three Billing Meters: sheets_taken_off, sheets_revised, rush_sheets (sum, mapped by stripe_customer_id, value key "value")
-// - three monthly metered USD prices attached to those meters (lookup keys sl_takeoff_sheet, sl_revised_sheet, sl_rush_sheet)
-// - a one-time USD price for the 50-sheet pack (lookup key sl_pack_50, $250)
+// - per billing currency, three monthly metered prices attached to those meters and a one-time 50-sheet pack price.
+//   USD keeps the original lookup keys (sl_takeoff_sheet, sl_revised_sheet, sl_rush_sheet, sl_pack_50); every other
+//   currency gets its own prices with the currency as a suffix (sl_takeoff_sheet_gbp, ..., sl_pack_50_gbp).
+//   Why separate prices and not `currency_options` on one price: Stripe Quotes do not support multi-currency prices
+//   ("the quote always uses the default currency for the price", docs.stripe.com/products-prices/manage-prices), and
+//   the rate card is a Quote. Amounts come from RATE_CARDS in src/lib/domain/pricing.ts.
 // - a payment method configuration with cards only (no Apple Pay, Google Pay or Link)
 // - a customer portal configuration: invoice history + payment method update, no plan changes
 import { config } from "dotenv";
@@ -17,6 +21,7 @@ config({ path: ".env.local", quiet: true });
 import Stripe from "stripe";
 import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { CURRENCIES, RATE_CARDS, type Currency } from "../src/lib/domain/pricing";
 
 const key = process.env.STRIPE_SECRET_KEY;
 if (!key || !key.startsWith("sk_test_")) {
@@ -46,7 +51,7 @@ const PRODUCTS = {
   pack: {
     id: "sheetline_pack_50",
     name: "50-sheet pack of prepaid sheet credits",
-    description: "Prepaid sheet credits for Sheetline takeoffs: $250 of credit applied to your monthly takeoff invoices. Usable only for Sheetline takeoff work.",
+    description: "Prepaid sheet credits for Sheetline takeoffs: 50 sheets of credit applied to your monthly takeoff invoices. Usable only for Sheetline takeoff work.",
   },
 } as const;
 
@@ -56,11 +61,12 @@ const METERS: Record<MeterKey, { display: string }> = {
   rush_sheets: { display: "Rush sheets (24-hour)" },
 };
 
-const TAKEOFF_TIERS = [
-  { up_to: 100, unit_amount: 600 },
-  { up_to: 300, unit_amount: 500 },
-  { up_to: "inf" as const, unit_amount: 400 },
-];
+type Tier = { up_to: number | "inf"; unit_amount: number };
+const tiersFor = (cur: Currency): Tier[] =>
+  RATE_CARDS[cur].takeoffTiers.map((t) => ({ up_to: Number.isFinite(t.upTo) ? t.upTo : ("inf" as const), unit_amount: t.cents }));
+const suffix = (cur: Currency) => (cur === "usd" ? "" : `_${cur}`);
+const money = (cents: number, cur: Currency) =>
+  (cents / 100).toLocaleString("en-US", { style: "currency", currency: cur.toUpperCase(), minimumFractionDigits: 2 });
 
 const PMC_NAME = "Sheetline cards only";
 
@@ -131,10 +137,10 @@ async function findPriceByLookup(lookupKey: string): Promise<Stripe.Price | null
   return res.data[0] ?? null;
 }
 
-function tiersMatch(price: Stripe.Price): boolean {
+function tiersMatch(price: Stripe.Price, tiers: Tier[]): boolean {
   if (price.billing_scheme !== "tiered" || price.tiers_mode !== "graduated" || !price.tiers) return false;
-  if (price.tiers.length !== TAKEOFF_TIERS.length) return false;
-  return TAKEOFF_TIERS.every((t, i) => {
+  if (price.tiers.length !== tiers.length) return false;
+  return tiers.every((t, i) => {
     const got = price.tiers![i];
     const upTo = t.up_to === "inf" ? null : t.up_to;
     return got.up_to === upTo && got.unit_amount === t.unit_amount && (got.flat_amount ?? 0) === 0;
@@ -148,13 +154,14 @@ async function ensureMeteredPrice(input: {
   nickname: string;
   tiered: boolean;
   unitAmount?: number;
+  currency: Currency;
 }): Promise<string> {
   const existing = await findPriceByLookup(input.lookupKey);
   if (existing) {
     const productId = typeof existing.product === "string" ? existing.product : existing.product.id;
     const sameBase =
       existing.active &&
-      existing.currency === "usd" &&
+      existing.currency === input.currency &&
       existing.type === "recurring" &&
       existing.recurring?.interval === "month" &&
       existing.recurring?.interval_count === 1 &&
@@ -162,7 +169,7 @@ async function ensureMeteredPrice(input: {
       existing.recurring?.meter === input.meterId &&
       productId === input.productId;
     const samePricing = input.tiered
-      ? tiersMatch(existing)
+      ? tiersMatch(existing, tiersFor(input.currency))
       : existing.billing_scheme === "per_unit" && existing.unit_amount === input.unitAmount;
     if (sameBase && samePricing) {
       console.log(`price ${input.lookupKey}: exists ${existing.id}`);
@@ -171,17 +178,17 @@ async function ensureMeteredPrice(input: {
     console.log(`price ${input.lookupKey}: ${existing.id} differs from the spec, creating a replacement`);
   }
   const base: Stripe.PriceCreateParams = {
-    currency: "usd",
+    currency: input.currency,
     product: input.productId,
     nickname: input.nickname,
     lookup_key: input.lookupKey,
     transfer_lookup_key: true,
     recurring: { interval: "month", interval_count: 1, usage_type: "metered", meter: input.meterId },
-    metadata: { app: "sheetline" },
+    metadata: { app: "sheetline", currency: input.currency },
   };
   const created = await stripe.prices.create(
     input.tiered
-      ? { ...base, billing_scheme: "tiered", tiers_mode: "graduated", tiers: TAKEOFF_TIERS }
+      ? { ...base, billing_scheme: "tiered", tiers_mode: "graduated", tiers: tiersFor(input.currency) }
       : { ...base, billing_scheme: "per_unit", unit_amount: input.unitAmount },
   );
   if (existing && existing.id !== created.id) await stripe.prices.update(existing.id, { active: false });
@@ -189,26 +196,28 @@ async function ensureMeteredPrice(input: {
   return created.id;
 }
 
-async function ensurePackPrice(productId: string): Promise<string> {
-  const existing = await findPriceByLookup("sl_pack_50");
+async function ensurePackPrice(productId: string, cur: Currency): Promise<string> {
+  const lookupKey = `sl_pack_50${suffix(cur)}`;
+  const amount = RATE_CARDS[cur].packCents;
+  const existing = await findPriceByLookup(lookupKey);
   if (existing) {
     const pid = typeof existing.product === "string" ? existing.product : existing.product.id;
-    if (existing.active && existing.type === "one_time" && existing.currency === "usd" && existing.unit_amount === 25000 && pid === productId) {
-      console.log(`price sl_pack_50: exists ${existing.id}`);
+    if (existing.active && existing.type === "one_time" && existing.currency === cur && existing.unit_amount === amount && pid === productId) {
+      console.log(`price ${lookupKey}: exists ${existing.id}`);
       return existing.id;
     }
   }
   const created = await stripe.prices.create({
-    currency: "usd",
+    currency: cur,
     product: productId,
-    unit_amount: 25000,
-    nickname: "50-sheet pack of prepaid sheet credits",
-    lookup_key: "sl_pack_50",
+    unit_amount: amount,
+    nickname: `50-sheet pack of prepaid sheet credits (${money(amount, cur)})`,
+    lookup_key: lookupKey,
     transfer_lookup_key: true,
-    metadata: { app: "sheetline", sheets: "50" },
+    metadata: { app: "sheetline", sheets: "50", currency: cur },
   });
   if (existing && existing.id !== created.id) await stripe.prices.update(existing.id, { active: false });
-  console.log(`price sl_pack_50: created ${created.id}`);
+  console.log(`price ${lookupKey}: created ${created.id}`);
   return created.id;
 }
 
@@ -290,32 +299,43 @@ async function main() {
     rush_sheets: await ensureMeter("rush_sheets"),
   };
 
-  const prices = {
-    sl_takeoff_sheet: await ensureMeteredPrice({
-      lookupKey: "sl_takeoff_sheet",
-      productId: productIds.takeoff,
-      meterId: meters.sheets_taken_off,
-      nickname: "Sheet taken off: 1-100 $6.00, 101-300 $5.00, 301+ $4.00 per month",
-      tiered: true,
-    }),
-    sl_revised_sheet: await ensureMeteredPrice({
-      lookupKey: "sl_revised_sheet",
-      productId: productIds.revised,
-      meterId: meters.sheets_revised,
-      nickname: "Sheet revised by addendum: $3.00",
-      tiered: false,
-      unitAmount: 300,
-    }),
-    sl_rush_sheet: await ensureMeteredPrice({
-      lookupKey: "sl_rush_sheet",
-      productId: productIds.rush,
-      meterId: meters.rush_sheets,
-      nickname: "Rush surcharge: $2.00 per sheet",
-      tiered: false,
-      unitAmount: 200,
-    }),
-    sl_pack_50: await ensurePackPrice(productIds.pack),
-  };
+  type CurrencyPrices = { sheets_taken_off: string; sheets_revised: string; rush_sheets: string; pack: string };
+  const currencyPrices = {} as Record<Currency, CurrencyPrices>;
+  for (const cur of CURRENCIES) {
+    const rc = RATE_CARDS[cur];
+    const [t1, t2, t3] = rc.takeoffTiers;
+    currencyPrices[cur] = {
+      sheets_taken_off: await ensureMeteredPrice({
+        lookupKey: `sl_takeoff_sheet${suffix(cur)}`,
+        productId: productIds.takeoff,
+        meterId: meters.sheets_taken_off,
+        nickname: `Sheet taken off (${cur.toUpperCase()}): 1-100 ${money(t1.cents, cur)}, 101-300 ${money(t2.cents, cur)}, 301+ ${money(t3.cents, cur)} per month`,
+        tiered: true,
+        currency: cur,
+      }),
+      sheets_revised: await ensureMeteredPrice({
+        lookupKey: `sl_revised_sheet${suffix(cur)}`,
+        productId: productIds.revised,
+        meterId: meters.sheets_revised,
+        nickname: `Sheet revised by addendum: ${money(rc.revisedCents, cur)}`,
+        tiered: false,
+        unitAmount: rc.revisedCents,
+        currency: cur,
+      }),
+      rush_sheets: await ensureMeteredPrice({
+        lookupKey: `sl_rush_sheet${suffix(cur)}`,
+        productId: productIds.rush,
+        meterId: meters.rush_sheets,
+        nickname: `Rush surcharge: ${money(rc.rushCents, cur)} per sheet`,
+        tiered: false,
+        unitAmount: rc.rushCents,
+        currency: cur,
+      }),
+      pack: await ensurePackPrice(productIds.pack, cur),
+    };
+  }
+  const usd = currencyPrices.usd;
+  const prices = { sl_takeoff_sheet: usd.sheets_taken_off, sl_revised_sheet: usd.sheets_revised, sl_rush_sheet: usd.rush_sheets, sl_pack_50: usd.pack };
 
   const paymentMethodConfigurationId = await ensureCardsOnlyPmc();
   const portalConfigurationId = await ensurePortalConfig();
@@ -334,6 +354,7 @@ async function main() {
       sheets_revised: prices.sl_revised_sheet,
       rush_sheets: prices.sl_rush_sheet,
     },
+    currencyPrices,
     paymentMethodConfigurationId,
     portalConfigurationId,
     updatedAt: new Date().toISOString(),
@@ -341,7 +362,7 @@ async function main() {
   const out = resolve(process.cwd(), "src/lib/stripe/catalog.json");
   writeFileSync(out, JSON.stringify(catalog, null, 2) + "\n");
   console.log(`wrote ${out}`);
-  console.log(JSON.stringify({ products: productIds, meters, prices, paymentMethodConfigurationId, portalConfigurationId }, null, 2));
+  console.log(JSON.stringify({ products: productIds, meters, currencyPrices, paymentMethodConfigurationId, portalConfigurationId }, null, 2));
 }
 
 main().catch((err) => {

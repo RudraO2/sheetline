@@ -16,7 +16,8 @@ const dateTimeFmt = new Intl.DateTimeFormat("en-US", {
 
 export const fmtDate = (sec: number | null | undefined) => (sec ? dateFmt.format(new Date(sec * 1000)) : "unknown date");
 export const fmtDateTime = (sec: number | null | undefined) => (sec ? `${dateTimeFmt.format(new Date(sec * 1000))} UTC` : "unknown time");
-export const usd = (cents: number | null | undefined) => formatUsd(cents ?? 0);
+/** Money in the object's own currency (default USD). */
+export const usd = (cents: number | null | undefined, currency?: string | null) => formatUsd(cents ?? 0, currency);
 
 export function invoiceLabel(inv: Pick<Stripe.Invoice, "number" | "id">): string {
   return inv.number ? `Invoice ${inv.number}` : "Draft invoice";
@@ -59,7 +60,7 @@ export function summarizeEvent(event: Stripe.Event): string | null {
       const prev = (event.data.previous_attributes ?? {}) as Partial<Stripe.Subscription>;
       if ("billing_thresholds" in prev) {
         const cap = sub.billing_thresholds?.amount_gte;
-        return cap ? `Spending cap set: Stripe invoices early once the month reaches ${usd(cap)}` : "Spending cap removed";
+        return cap ? `Spending cap set: Stripe invoices early once the month reaches ${usd(cap, sub.currency)}` : "Spending cap removed";
       }
       if ("items" in prev || "current_period_end" in prev) return "Subscription moved into a new billing month";
       return `Subscription updated (status ${sub.status})`;
@@ -71,31 +72,31 @@ export function summarizeEvent(event: Stripe.Event): string | null {
       if (s.mode === "setup") return "Card saved through Stripe Checkout";
       if (s.metadata?.kind === "pack") {
         const packs = Number(s.metadata?.packs ?? "1") || 1;
-        return `Pack bought through Stripe Checkout: ${packs} x 50-sheet pack, ${usd(s.amount_total)}`;
+        return `Pack bought through Stripe Checkout: ${packs} x 50-sheet pack, ${usd(s.amount_total, s.currency)}`;
       }
-      return `Checkout completed: ${usd(s.amount_total)}`;
+      return `Checkout completed: ${usd(s.amount_total, s.currency)}`;
     }
     case "checkout.session.expired":
       return "Checkout page expired without payment";
     case "invoice.created": {
       const inv = obj as unknown as Stripe.Invoice;
-      return `Invoice draft for ${fmtDate(inv.period_start)} to ${fmtDate(inv.period_end)}: ${usd(inv.total)} after ${usd(creditsApplied(inv))} of credits`;
+      return `Invoice draft for ${fmtDate(inv.period_start)} to ${fmtDate(inv.period_end)}: ${usd(inv.total, inv.currency)} after ${usd(creditsApplied(inv), inv.currency)} of credits`;
     }
     case "invoice.finalized": {
       const inv = obj as unknown as Stripe.Invoice;
-      return `${invoiceLabel(inv)} finalized: ${usd(inv.amount_due)} due after ${usd(creditsApplied(inv))} of prepaid sheet credits`;
+      return `${invoiceLabel(inv)} finalized: ${usd(inv.amount_due, inv.currency)} due after ${usd(creditsApplied(inv), inv.currency)} of prepaid sheet credits`;
     }
     case "invoice.paid": {
       const inv = obj as unknown as Stripe.Invoice;
-      return `${invoiceLabel(inv)} paid: ${usd(inv.amount_paid)}`;
+      return `${invoiceLabel(inv)} paid: ${usd(inv.amount_paid, inv.currency)}`;
     }
     case "invoice.payment_succeeded": {
       const inv = obj as unknown as Stripe.Invoice;
-      return `${invoiceLabel(inv)} charged to the card on file: ${usd(inv.amount_paid)}`;
+      return `${invoiceLabel(inv)} charged to the card on file: ${usd(inv.amount_paid, inv.currency)}`;
     }
     case "invoice.payment_failed": {
       const inv = obj as unknown as Stripe.Invoice;
-      return `Payment failed for ${invoiceLabel(inv).toLowerCase()} (${usd(inv.amount_due)})`;
+      return `Payment failed for ${invoiceLabel(inv).toLowerCase()} (${usd(inv.amount_due, inv.currency)})`;
     }
     case "invoice.payment_action_required": {
       const inv = obj as unknown as Stripe.Invoice;
@@ -107,13 +108,13 @@ export function summarizeEvent(event: Stripe.Event): string | null {
     }
     case "invoice.upcoming": {
       const inv = obj as unknown as Stripe.Invoice;
-      return `Upcoming invoice: ${usd(inv.amount_due)} so far this month`;
+      return `Upcoming invoice: ${usd(inv.amount_due, inv.currency)} so far this month`;
     }
     case "invoice.updated":
       return null;
     case "billing.credit_grant.created": {
       const g = obj as unknown as Stripe.Billing.CreditGrant;
-      return `Credit added: ${g.name ?? "credit grant"} (${usd(g.amount.monetary?.value)})`;
+      return `Credit added: ${g.name ?? "credit grant"} (${usd(g.amount.monetary?.value, g.amount.monetary?.currency)})`;
     }
     case "billing.credit_grant.updated": {
       const g = obj as unknown as Stripe.Billing.CreditGrant;
@@ -123,7 +124,7 @@ export function summarizeEvent(event: Stripe.Event): string | null {
       const cn = obj as unknown as Stripe.CreditNote;
       const refund = (cn.refunds ?? []).reduce((s, r) => s + (r.amount_refunded ?? 0), 0);
       const where = refund > 0 ? "back to the card" : "off the invoice";
-      return `Credit note ${cn.number}: ${usd(cn.amount)} ${where}${cn.memo ? ` (${cn.memo})` : ""}`;
+      return `Credit note ${cn.number}: ${usd(cn.amount, cn.currency)} ${where}${cn.memo ? ` (${cn.memo})` : ""}`;
     }
     case "billing.alert.triggered": {
       const t = obj as unknown as Stripe.Billing.AlertTriggered;
@@ -149,11 +150,11 @@ export function summarizeEvent(event: Stripe.Event): string | null {
     }
     case "charge.refunded": {
       const ch = obj as unknown as Stripe.Charge;
-      return `Refund to the card: ${usd(ch.amount_refunded)}`;
+      return `Refund to the card: ${usd(ch.amount_refunded, ch.currency)}`;
     }
     case "payment_intent.succeeded": {
       const pi = obj as unknown as Stripe.PaymentIntent;
-      return `Card charged: ${usd(pi.amount_received)}`;
+      return `Card charged: ${usd(pi.amount_received, pi.currency)}`;
     }
     case "payment_intent.payment_failed": {
       const pi = obj as unknown as Stripe.PaymentIntent;

@@ -2,9 +2,9 @@
 import "server-only";
 import type Stripe from "stripe";
 import type { Meter } from "../types";
-import { REVISED_SHEET_CENTS, RUSH_SHEET_CENTS, unitPriceCents } from "../domain/pricing";
+import { rateCard, toCurrency, unitPriceCents } from "../domain/pricing";
 import { stripe, stripeErrorCode, stripeErrorMessage } from "./client";
-import { catalog, METERED_PRICE_IDS, METERS } from "./catalog";
+import { catalog, meteredPriceIds, METERS } from "./catalog";
 import { invalidateBilling } from "./cache";
 import { usageInWindow, type WorkspaceRow } from "./store";
 
@@ -64,12 +64,13 @@ export function subscriptionPeriod(sub: Stripe.Subscription | null): Period | nu
 // ---------- ledger pricing ----------
 
 /** What our own usage ledger says this period costs before credits, using the same tiers as the Stripe prices. */
-export function ledgerCostCents(totals: Record<Meter, number>): number {
+export function ledgerCostCents(totals: Record<Meter, number>, currency?: string | null): number {
   let cents = 0;
+  const rc = rateCard(currency);
   const takeoff = Math.max(0, Math.round(totals.sheets_taken_off));
-  for (let i = 0; i < takeoff; i++) cents += unitPriceCents("sheets_taken_off", i);
-  cents += Math.max(0, Math.round(totals.sheets_revised)) * REVISED_SHEET_CENTS;
-  cents += Math.max(0, Math.round(totals.rush_sheets)) * RUSH_SHEET_CENTS;
+  for (let i = 0; i < takeoff; i++) cents += unitPriceCents("sheets_taken_off", i, currency);
+  cents += Math.max(0, Math.round(totals.sheets_revised)) * rc.revisedCents;
+  cents += Math.max(0, Math.round(totals.rush_sheets)) * rc.rushCents;
   return cents;
 }
 
@@ -86,12 +87,9 @@ export async function ledgerTotals(workspaceId: string, period: Period | null): 
 
 // ---------- credit grants and balances ----------
 
-const ALL_SCOPE: Stripe.Billing.CreditGrantCreateParams.ApplicabilityConfig = {
-  scope: { prices: METERED_PRICE_IDS.map((id) => ({ id })) },
-};
-
-export function grantScopeAll(): Stripe.Billing.CreditGrantCreateParams.ApplicabilityConfig {
-  return ALL_SCOPE;
+/** The three metered prices of the customer's billing currency (grants and balance summaries are per currency). */
+export function grantScopeAll(currency?: string | null): Stripe.Billing.CreditGrantCreateParams.ApplicabilityConfig {
+  return { scope: { prices: meteredPriceIds(currency).map((id) => ({ id })) } };
 }
 
 export async function listGrants(customerId: string): Promise<Stripe.Billing.CreditGrant[]> {
@@ -108,18 +106,18 @@ export function grantCoversAll(g: Stripe.Billing.CreditGrant): boolean {
   if (!scope) return false;
   if (scope.price_type === "metered") return true;
   const ids = new Set((scope.prices ?? []).map((p) => (typeof p === "string" ? p : p.id)));
-  return METERED_PRICE_IDS.every((id) => ids.has(id));
+  return meteredPriceIds(g.amount.monetary?.currency).every((id) => ids.has(id));
 }
 
-function isUsable(g: Stripe.Billing.CreditGrant): boolean {
-  return !g.voided_at && g.amount.monetary?.currency === "usd";
+function isUsable(g: Stripe.Billing.CreditGrant, currency: string): boolean {
+  return !g.voided_at && g.amount.monetary?.currency === currency;
 }
 
-function sumBalances(s: Stripe.Billing.CreditBalanceSummary | null) {
+function sumBalances(s: Stripe.Billing.CreditBalanceSummary | null, currency: string) {
   let available = 0;
   let ledger = 0;
   for (const b of s?.balances ?? []) {
-    if ((b.available_balance.monetary?.currency ?? "usd") !== "usd") continue;
+    if ((b.available_balance.monetary?.currency ?? currency) !== currency) continue;
     available += b.available_balance.monetary?.value ?? 0;
     ledger += b.ledger_balance.monetary?.value ?? 0;
   }
@@ -127,22 +125,27 @@ function sumBalances(s: Stripe.Billing.CreditBalanceSummary | null) {
 }
 
 /**
- * Stripe credit balance in cents (USD).
+ * Stripe credit balance in the customer's currency (minor units).
  * Verified 11 Dec: the summary filtered by a price list only counts grants that cover every price in the list, and the
  * `price_type=metered` filter returns nothing for price-scoped grants. So: one summary for the three-price scope, plus one
  * per grant scoped to a single price (late-delivery credits).
  */
-export async function creditBalanceCents(customerId: string, grants?: Stripe.Billing.CreditGrant[]): Promise<{ available: number; ledger: number }> {
+export async function creditBalanceCents(
+  customerId: string,
+  grants?: Stripe.Billing.CreditGrant[],
+  currencyIn?: string | null,
+): Promise<{ available: number; ledger: number }> {
   const s = stripe();
+  const currency = toCurrency(currencyIn);
   // The scope summary does not need the grant list, so it runs while the list loads (saves about a second per submit).
   const mainP = s.billing.creditBalanceSummaries.retrieve({
     customer: customerId,
-    filter: { type: "applicability_scope", applicability_scope: { prices: METERED_PRICE_IDS.map((id) => ({ id })) } },
+    filter: { type: "applicability_scope", applicability_scope: { prices: meteredPriceIds(currency).map((id) => ({ id })) } },
   });
   mainP.catch(() => {}); // awaited below; this only keeps an early failure from being reported as unhandled
   const all = grants ?? (await listGrants(customerId));
   // Expired grants report 0 in the summary, so only voided and non-USD grants are skipped here.
-  const partial = all.filter((g) => !grantCoversAll(g) && isUsable(g));
+  const partial = all.filter((g) => !grantCoversAll(g) && isUsable(g, currency));
   const [main, ...parts] = await Promise.all([
     mainP,
     ...partial.map((g) =>
@@ -151,9 +154,9 @@ export async function creditBalanceCents(customerId: string, grants?: Stripe.Bil
         .catch(() => null),
     ),
   ]);
-  const total = sumBalances(main);
+  const total = sumBalances(main, currency);
   for (const p of parts) {
-    const b = sumBalances(p);
+    const b = sumBalances(p, currency);
     total.available += b.available;
     total.ledger += b.ledger;
   }
@@ -165,7 +168,9 @@ export async function createCreditGrant(input: {
   name: string;
   category: "paid" | "promotional";
   amountCents: number;
-  prices?: string[]; // default: all three metered prices
+  /** The customer's billing currency (default usd). Grants must be in it to apply. */
+  currency?: string | null;
+  prices?: string[]; // default: all three metered prices of that currency
   metadata: Record<string, string>;
   idempotencyKey: string;
 }): Promise<Stripe.Billing.CreditGrant> {
@@ -174,8 +179,8 @@ export async function createCreditGrant(input: {
       customer: input.customerId,
       name: input.name.slice(0, 100),
       category: input.category,
-      amount: { type: "monetary", monetary: { currency: "usd", value: input.amountCents } },
-      applicability_config: input.prices ? { scope: { prices: input.prices.map((id) => ({ id })) } } : ALL_SCOPE,
+      amount: { type: "monetary", monetary: { currency: toCurrency(input.currency), value: input.amountCents } },
+      applicability_config: input.prices ? { scope: { prices: input.prices.map((id) => ({ id })) } } : grantScopeAll(input.currency),
       // Bought credits (packs) draw down before free ones (default priority 50), so an invoice covered after buying a
       // pack is paid with real money and counts toward Trusted, as the billing page promises.
       ...(input.category === "paid" ? { priority: 10 } : {}),
@@ -192,10 +197,10 @@ export async function createCreditGrant(input: {
 export async function availableAfterUsage(ws: WorkspaceRow, opts?: { grants?: Stripe.Billing.CreditGrant[]; period?: Period | null }) {
   if (!ws.stripe_customer_id) return { availableCents: 0, ledgerCents: 0, stripeAvailableCents: 0, accruedCents: 0 };
   const [balance, period] = await Promise.all([
-    creditBalanceCents(ws.stripe_customer_id, opts?.grants),
+    creditBalanceCents(ws.stripe_customer_id, opts?.grants, ws.currency),
     opts?.period !== undefined ? Promise.resolve(opts.period) : retrieveSubscription(ws.stripe_subscription_id).then(subscriptionPeriod),
   ]);
-  const accruedCents = period ? ledgerCostCents(await ledgerTotals(ws.id, period)) : 0;
+  const accruedCents = period ? ledgerCostCents(await ledgerTotals(ws.id, period), ws.currency) : 0;
   return {
     availableCents: Math.max(0, balance.available - accruedCents),
     ledgerCents: balance.ledger,

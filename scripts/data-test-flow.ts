@@ -76,7 +76,7 @@ async function main() {
   const [drawings, add1, add2, add3] = await Promise.all([pdf("drawings.pdf"), pdf("addendum-1.pdf"), pdf("addendum-2.pdf"), pdf("addendum-3.pdf")]);
 
   console.log("1. workspace");
-  const created = await W.createDemoWorkspace(deps);
+  const created = await W.createDemoWorkspace("us", deps);
   let ws = created.ws;
   try {
     check(created.ok && ws.stripe_customer_id?.startsWith("cus_test_"), "demo workspace created with Stripe ids");

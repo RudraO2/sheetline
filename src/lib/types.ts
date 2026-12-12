@@ -31,6 +31,14 @@ export type WorkspaceView = {
   card: { brand: string | null; last4: string | null } | null;
   trialGranted: boolean;
   paidInvoices: number;
+  /** Billing country (ISO 2-letter, never IN): address.country. */
+  country: string;
+  /** Billing currency, lowercase ISO ("usd", "gbp", ...). Fixed once the rate card is accepted. */
+  currency: string;
+  /** Takeoff units: imperial (ft, SF, gal) or metric (m, m², L). */
+  unitSystem: "imperial" | "metric";
+  /** Demo persona that created the workspace: "us" (Lone Star Drywall) or "uk" (Manchester plasterboard). */
+  persona: string | null;
 };
 
 // ---------- PDF / AI ----------
@@ -92,7 +100,7 @@ export type SheetChange = {
 
 export type TakeoffSuggestion = {
   item: string; // "Partition type A: 3-5/8in metal stud, 1 layer 5/8in GWB each side"
-  unit: "LF" | "SF" | "EA" | "BOARDS" | "GAL";
+  unit: "LF" | "SF" | "EA" | "BOARDS" | "GAL" | "M" | "M2" | "L";
   qty: number | null; // null when the estimator must measure
   basis: string; // where it came from: "14 door tags found: 101A, 101B, ..."
   confidence: "high" | "medium" | "low";
@@ -199,6 +207,12 @@ export type JobView = {
   estimateCents: number | null;
   sheetCounts: { total: number; relevant: number; delivered: number; revised: number };
   createdAt: string;
+  /** Billing currency of the workspace (money fields of this job are in it). */
+  currency?: string;
+  /** Takeoff units of the workspace. */
+  unitSystem?: "imperial" | "metric";
+  /** Billing country of the workspace (trade wording: drywall/plasterboard, addendum/tender addendum). */
+  country?: string;
 };
 
 export type JobDetailView = JobView & {
@@ -222,9 +236,14 @@ export type DeskSheetView = SheetView & {
   companyName: string;
   bidDueAt: string | null;
   rush: boolean;
+  currency?: string;
+  unitSystem?: "imperial" | "metric";
+  country?: string;
 };
 
 export type BillingView = {
+  /** Billing currency: every *Cents field below is in its minor unit. */
+  currency?: string;
   tier: Tier;
   thresholdCapCents: number | null;
   period: { start: string | null; end: string | null; clockTime: string | null };

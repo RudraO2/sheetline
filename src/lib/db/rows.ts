@@ -9,6 +9,8 @@ export type WorkspaceRow = {
   email: string | null;
   address: Partial<Address>;
   currency: string;
+  unit_system: "imperial" | "metric";
+  persona: string | null;
   status: "new" | "quoted" | "active" | "paused";
   tier: "prepaid" | "trusted";
   threshold_cap_cents: number | null;

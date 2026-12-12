@@ -2,6 +2,7 @@
 // Verified 11 Dec (docs/stripe.md): one clock advance to period end + 1 h 2 min creates the monthly invoice, applies the
 // credit grants, finalizes it and charges the saved card off-session; it takes 60-90 s of real time.
 import "server-only";
+import { postalOptional } from "../domain/locale";
 import type Stripe from "stripe";
 import type { Address, Meter } from "../types";
 import { db } from "../db/client";
@@ -324,8 +325,8 @@ async function closeMonthLocked(
 // ---------- reset ----------
 
 function fullAddress(a: Partial<Address> | null | undefined): Address | null {
-  if (!a?.line1 || !a.city || !a.postal_code || !a.country || a.country.toUpperCase() === "IN") return null;
-  return { line1: a.line1, ...(a.line2 ? { line2: a.line2 } : {}), city: a.city, state: a.state ?? "", postal_code: a.postal_code, country: a.country };
+  if (!a?.line1 || !a.city || !a.country || a.country.toUpperCase() === "IN" || (!a.postal_code && !postalOptional(a.country))) return null;
+  return { line1: a.line1, ...(a.line2 ? { line2: a.line2 } : {}), city: a.city, state: a.state ?? "", postal_code: a.postal_code ?? "", country: a.country };
 }
 
 export type ResetResult = { workspace: WorkspaceRow; oldClockDeleted: boolean; clock: ClockView | null };
@@ -344,6 +345,7 @@ export async function resetWorkspace(ws: WorkspaceRow, fallbackAddress: Address)
     contactName: ws.contact_name,
     email: ws.email,
     address,
+    currency: ws.currency,
   });
   await archiveAlert(ws.stripe_alert_id);
   let oldClockDeleted = false;

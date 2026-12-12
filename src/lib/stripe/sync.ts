@@ -12,7 +12,7 @@
 import "server-only";
 import type Stripe from "stripe";
 import type { Meter } from "../types";
-import { PACK_PRICE_CENTS, TRIAL_CREDIT_CENTS, TRUSTED_CAP_RAISED_CENTS, TRUSTED_CAP_START_CENTS, formatUsd } from "../domain/pricing";
+import { formatMoney, rateCard, toCurrency } from "../domain/pricing";
 import { stripe, stripeErrorMessage } from "./client";
 import {
   clockNowSec,
@@ -346,7 +346,8 @@ export async function ensureTrial(ws: WorkspaceRow, pm: Stripe.PaymentMethod | n
       customerId: ws.stripe_customer_id,
       name: "Trial: first 10 sheets",
       category: "promotional",
-      amountCents: TRIAL_CREDIT_CENTS,
+      amountCents: rateCard(ws.currency).trialCents,
+      currency: ws.currency,
       metadata: { workspace_id: ws.id, kind: "trial" },
       idempotencyKey: `sl-trial-${ws.id}-${ws.stripe_customer_id}`,
     }));
@@ -355,7 +356,7 @@ export async function ensureTrial(ws: WorkspaceRow, pm: Stripe.PaymentMethod | n
   await recordCredit({
     workspaceId: ws.id,
     kind: "trial",
-    amountCents: grant.amount.monetary?.value ?? TRIAL_CREDIT_CENTS,
+    amountCents: grant.amount.monetary?.value ?? rateCard(ws.currency).trialCents,
     stripeObjectId: grant.id,
     stripeObjectType: "credit_grant",
     note: `Trial: first 10 sheets (${cardName(pm)})`,
@@ -365,7 +366,7 @@ export async function ensureTrial(ws: WorkspaceRow, pm: Stripe.PaymentMethod | n
     id: `sl_trial_${ws.id}`,
     type: TRIAL_GRANTED_TYPE,
     workspaceId: ws.id,
-    summary: `Free trial added: ${formatUsd(grant.amount.monetary?.value ?? TRIAL_CREDIT_CENTS)} of promotional sheet credits for ${cardName(pm)}`,
+    summary: `Free trial added: ${formatMoney(grant.amount.monetary?.value ?? rateCard(ws.currency).trialCents, grant.amount.monetary?.currency ?? ws.currency)} of promotional sheet credits for ${cardName(pm)}`,
     payload: { fingerprint: fp, visitor_id: visitorId, card: cardName(pm), grant: grant.id },
   });
   return { granted: true, already: !!existing, reason: null, grantId: grant.id };
@@ -378,7 +379,7 @@ export async function ensurePackGrant(ws: WorkspaceRow, session: Stripe.Checkout
   if (!ws.stripe_customer_id) return null;
   if (session.mode !== "payment" || session.metadata?.kind !== "pack" || session.payment_status !== "paid") return null;
   const packs = Math.max(1, parseInt(session.metadata?.packs ?? "1", 10) || 1);
-  const amountCents = session.amount_total ?? packs * PACK_PRICE_CENTS;
+  const amountCents = session.amount_total ?? packs * rateCard(ws.currency).packCents;
   const all = grants ?? (await listGrants(ws.stripe_customer_id));
   const grant =
     all.find((g) => g.metadata?.checkout_session === session.id) ??
@@ -387,6 +388,8 @@ export async function ensurePackGrant(ws: WorkspaceRow, session: Stripe.Checkout
       name: packs > 1 ? `Prepaid sheet credits: ${packs} x 50-sheet pack` : "Prepaid sheet credits: 50-sheet pack",
       category: "paid",
       amountCents,
+      // The pack was paid in the session's currency; the grant must be in the customer's billing currency to apply.
+      currency: session.currency ?? ws.currency,
       metadata: { workspace_id: ws.id, kind: "pack", checkout_session: session.id, packs: String(packs) },
       idempotencyKey: `sl-pack-${session.id}`,
     }));
@@ -567,7 +570,8 @@ export async function reconcileTrust(ws: WorkspaceRow, sub?: Stripe.Subscription
   let cap: number | null = ws.threshold_cap_cents;
   if (paid >= 1) {
     if (ws.tier !== "trusted") patch.tier = "trusted";
-    cap = paid >= 3 ? TRUSTED_CAP_RAISED_CENTS : TRUSTED_CAP_START_CENTS;
+    const rc = rateCard(toCurrency(ws.currency));
+    cap = paid >= 3 ? rc.capRaisedCents : rc.capStartCents;
     if (cap !== ws.threshold_cap_cents) patch.threshold_cap_cents = cap;
   }
   if (Object.keys(patch).length) {

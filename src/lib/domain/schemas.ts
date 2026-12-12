@@ -30,7 +30,8 @@ export const addressSchema = z.object({
   line2: z.string().trim().max(200).optional().nullable().transform((v) => v || undefined),
   city: z.string().trim().min(1, "City is required").max(100),
   state: z.string().trim().max(100).default(""),
-  postal_code: z.string().trim().min(1, "Postal code is required").max(20),
+  // Empty is allowed here only for countries without postcodes (the UAE, Hong Kong, ...); updateProfile checks the country.
+  postal_code: z.string().trim().max(20).default(""),
   country: z
     .string()
     .trim()
