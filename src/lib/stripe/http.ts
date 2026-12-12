@@ -83,8 +83,9 @@ export function baseUrl(req: Request): string {
   const url = new URL(req.url);
   const origin = fwdHost ? `${fwdProto ?? "https"}://${fwdHost.split(",")[0].trim()}` : url.origin;
   const requestIsLocal = /^(https?:\/\/)?(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(origin);
-  if (!env) return origin;
-  if (/localhost|127\.0\.0\.1/i.test(env) && !requestIsLocal) return origin;
+  // A real host always gets its own origin back: the session cookie belongs to that domain, so Checkout must return there
+  // (the app is served on more than one vercel.app alias).
+  if (!requestIsLocal || !env) return origin;
   return env;
 }
 
