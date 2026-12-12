@@ -168,14 +168,10 @@ export default function Landing() {
         <section className="border-b border-line bg-canvas">
           <div className="mx-auto grid max-w-6xl grid-cols-1 items-center gap-12 px-5 py-14 md:py-20 lg:grid-cols-[1.15fr_0.85fr]">
             <div>
-              <p className="text-[14px] font-medium text-accent">Takeoffs for drywall and paint subcontractors anywhere outside India</p>
+              <p className="text-[14px] font-medium text-accent">For drywall and paint contractors outside India. Work done in India.</p>
               <h1 className="mt-3 text-[38px] leading-[1.06] font-semibold tracking-[-0.02em] text-ink md:text-[52px]">
-                Drywall takeoffs from India, billed only for sheets that changed.
+                We count the walls, boards, doors and paint in your building drawings, and bill you per sheet.
               </h1>
-              <p className="mt-5 max-w-xl text-[17px] leading-relaxed text-ink-2">
-                Upload a plan set. Every sheet is checked by an estimator before you pay. An addendum costs only the sheets the architect
-                replaced.
-              </p>
               <div className="mt-8 flex flex-wrap gap-3">
                 <ButtonA href="/start" variant="primary" size="lg" icon={null}>
                   Try it as Lone Star Drywall
