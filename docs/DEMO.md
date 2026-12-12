@@ -4,7 +4,7 @@ Live: https://sheetline-app.vercel.app · Repo: https://github.com/RudraO2/sheet
 
 ## Before you go on stage
 1. Open the live site in a fresh browser profile. Click **Try it as Lone Star Drywall**, accept the rate card, save card `4242 4242 4242 4242`.
-2. Create one job with the sample set and submit it, so sheets are already "Ready for review" (Claude takes about 10 s per sheet).
+2. Create one job with the sample set (Maine BGS 3809, 8 sheets) and submit it, so sheets are already "Ready for review" (Claude runs all sheets at once; about 40 s until the last one is ready).
 3. Buy the 50-sheet pack once (needed for Prepaid to turn Trusted at month close).
 4. Keep three tabs ready: the job page, the Estimator desk, the Demo console. Keep the Stripe Dashboard (test mode) open on Billing → Usage-based → Meters.
 5. "Close the month" can take 20 s to 4 minutes (Stripe's test clock). Start it while you talk about trust.
@@ -14,13 +14,13 @@ Live: https://sheetline-app.vercel.app · Repo: https://github.com/RudraO2/sheet
 
 **0:10 Who pays.** "Drywall and paint subcontractors bid 10 to 20 jobs a month and win few. Every bid needs a takeoff. When the architect issues an addendum, they pay again for the whole set. We bill per sheet, and an addendum only bills the sheets the architect replaced."
 
-**0:30 Upload.** New job → sample set. "The browser reads every sheet's title block. Only sheets that matter for drywall and paint are priced. Structural and MEP sheets are $0." Show the estimate.
+**0:30 Upload.** New job → **Use the sample set: Maine BGS 3809 health science center** (8 real sheets: floor plans, ceiling plan, stair details, finish plans). "The browser reads every sheet's title block. Only sheets that matter for drywall and paint are priced. Structural and MEP sheets are $0." Show the estimate.
 
-**0:50 Claude does the takeoff.** Submit. Sheets go to "Claude working", then "Ready for review". "Claude Sonnet 5.5 looks at each drawing and takes off walls, doors, rooms, boards and paint."
+**0:50 Claude does the takeoff.** Submit. Sheets go to "Claude working", then "Ready for review". "Claude Sonnet 5.5 looks at each drawing and takes off walls, doors, rooms, boards and paint." Open A1.0 (ground floor plan): about 340-400 LF of new partitions by wall type (S3A, furring on existing walls, stair enclosures), 11 doors, 11 rooms, and boards, studs, track and paint derived from those lengths.
 
 **1:10 The human approves.** Desk → open a sheet. "Our estimator proofreads. They can edit any line; Claude's original stays on record." Click **Approve and deliver**. "This click is the billable moment: one Stripe meter event, idempotent on job, sheet and revision, so a retry can never bill twice." Show the meter event in Stripe.
 
-**1:40 Addendum.** Job → Addendum 1. "We read the architect's letter and quote it next to the bill line. We diff the drawings and outline what moved. Two sheets replaced, $6. Addendum 3 changes specs only: $0."
+**1:40 Addendum.** Job → Addenda. Addendum 3 first: "Specs only and a moved bid date: $0." Then Addendum 4: "We read the architect's addendum and diff each reissued drawing against the one we took off, and outline what moved. Four sheets replaced, $12." Submit: Claude takes off the four new revisions.
 
 **2:10 Trust sets credit.** Billing. "New customers prepay sheet credits. The free trial is once per card fingerprint. After a month paid with real money they move to post-paid with a Stripe billing threshold as the cap. A late sheet is credited back automatically."
 

@@ -160,14 +160,21 @@ unreadable; with the quarters Claude reads them. Before the change, at effort me
 "typical partition" of 300 LF marked "tags not legible", and A1.1, A1.2, A8.0, AI1.0 gave no walls at all.
 
 The sample `public/samples/maine-3809/` is cut from the public bid set (https://www.maine.gov/dafs/bgs/node/42,
-SMCC Health Science Center Renovations): `drawings.pdf` is 10 of the 59 sheets (A0.3A, A1.0, A1.1, A1.2, A4.2,
-A8.0, AI0.1, AI1.0, AI1.1, AI1.2), pages copied unchanged with pdf-lib. `addendum-3.pdf` is the whole Addendum 3
+SMCC Health Science Center Renovations): `drawings.pdf` is 8 of the 59 sheets (A1.0, A1.1, A1.2, A4.2, A8.0, AI0.1,
+AI1.0, AI1.2), pages copied unchanged with pdf-lib. Eight, not more, so that the base set (8 x $6) and Addendum 4
+(4 x $3) together use exactly the $60 trial and the whole demo runs without buying a pack (the door schedule A0.3A and
+finish plan AI1.1 were tried and dropped; they gave 2 and 9 lines). `addendum-3.pdf` is the whole Addendum 3
 (specs only, bid date moved to 31 Jul). `addendum-4.pdf` is an excerpt of Addendum 4: the narrative page, the four
 reissued architectural sheets (A4.2, AI0.1, AI1.0, AI1.2, all revision 4, all in the base excerpt) and the 17 pages of
 RFI responses; the civil sheets, cover and spec sections are left out. The rules read Addendum 4 as replacing exactly
-those 4 sheets and Addendum 3 as spec-only.
+those 4 sheets and Addendum 3 as spec-only. All 4 reissued sheets differ visibly from the base (pixel diff), so
+Addendum 4 bills $12.
 
-Offline run (`scripts/ai-auto-takeoff-pdf.ts`, all 10 sheets in parallel, 10-34 s each, longest 34 s):
+Live run on https://sheetline-app.vercel.app (`scripts/data-test-sample-3809.ts`, 10-sheet version, 12 Dec): all 10
+sheets went from submit to Ready for review in 37 s (runs in parallel, 9.5-39 s each); A1.0 had 32 lines and 339 LF of
+walls; approving it sent one `sheets_taken_off` meter event; Addendum 4 created exactly the 4 revised sheets.
+
+Offline run (`scripts/ai-auto-takeoff-pdf.ts`, 10 sheets in parallel, 10-34 s each, longest 34 s):
 
 | Sheet | Walls (types, LF) | Lines | Notes |
 |---|---|---|---|
@@ -176,9 +183,9 @@ Offline run (`scripts/ai-auto-takeoff-pdf.ts`, all 10 sheets in parallel, 10-34 
 | A1.2 second floor plan | 4 types, 87 LF | 26 | |
 | A8.0 ground floor RCP | 1, 300 LF | 9 | reads 8'-8" ceiling as wall height; GWB soffits |
 | AI1.0 finish plan ground | 1, 180 LF | 12 | doors, frames, window frames, rooms |
-| AI1.1 / AI1.2 finish plans | 21 LF / 59 LF | 9 / 9 | mostly existing, out of scope |
+| AI1.2 finish plan second | 1, 59 LF | 9 | mostly existing, out of scope |
 | A4.2 stair/shaft details | 1, 35 LF shaft wall | 9 | height 34.8 ft from the shaft sections |
-| A0.3A door schedule | none | 2 | doors and frames to paint |
+| (dropped) AI1.1 / A0.3A | 21 LF / none | 9 / 2 | |
 | AI0.1 notes and finish schedule | none | 1 | |
 
 Numbers vary a little run to run (A1.0 gave 440 LF and 21 lines on an earlier run). The RCP and the finish plans show

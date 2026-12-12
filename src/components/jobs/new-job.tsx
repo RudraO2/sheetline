@@ -278,7 +278,7 @@ export function NewJob() {
                   <div className="min-w-0">
                     <p className="text-[13px] font-medium text-ink">No plan set at hand?</p>
                     <p className="mt-0.5 text-[13px] text-muted">
-                      Ten sheets from a real public bid: floor plans, ceiling plan, door schedule and finish plans of a college
+                      Eight sheets from a real public bid: floor plans, ceiling plan, stair details and finish plans of a college
                       health science center renovation. Two real addenda follow on the job page.
                     </p>
                     <Button className="mt-3" size="sm" onClick={() => void loadSample("3809")} loading={loadingSample === "3809"} disabled={loadingSample !== null}>
