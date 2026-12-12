@@ -24,55 +24,70 @@ import { Button, ButtonLink } from "@/components/ui/button";
 import { Card, PageHeader } from "@/components/ui/card";
 import { SelectField, TextField } from "@/components/ui/field";
 import { Notice } from "@/components/ui/states";
-import { Chip } from "@/components/ui/chip";
 
+type StepMode = "open" | "done" | "upcoming";
+
+/**
+ * One setup step. Only the step being worked on is open; a finished step folds to a one-line summary with an Edit link,
+ * and a later step shows only its title until the earlier ones are done.
+ */
 function StepCard({
   n,
   title,
+  mode,
   done,
   description,
+  summary,
+  waiting,
+  onEdit,
+  onClose,
   children,
-  locked,
 }: {
   n: number;
   title: string;
+  mode: StepMode;
   done: boolean;
   description?: ReactNode;
+  /** One line shown when the step is finished and folded. */
+  summary?: ReactNode;
+  /** Shown on a later step: what has to happen first. */
+  waiting?: string;
+  onEdit?: () => void;
+  /** Set when a finished step was opened again: folds it back. */
+  onClose?: () => void;
   children: ReactNode;
-  locked?: string | null;
 }) {
+  const open = mode === "open";
   return (
-    <Card className={cn(locked ? "opacity-90" : "")}>
-      <header className="flex items-start gap-4 border-b border-line px-5 py-4">
+    <Card className={cn(mode === "upcoming" && "bg-surface/60 shadow-none")}>
+      <header className={cn("flex items-start gap-4 px-5 py-4", open && "border-b border-line")}>
         <span
           className={cn(
             "mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full border font-mono text-[13px] font-medium",
-            done ? "border-ok bg-ok text-white" : "border-line-strong bg-surface text-ink-2",
+            done ? "border-ok bg-ok text-white" : open ? "border-accent bg-accent text-white" : "border-line-strong bg-surface text-muted",
           )}
           aria-hidden
         >
           {done ? <Check className="size-4" strokeWidth={3} /> : n}
         </span>
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-[15px] font-semibold text-ink">{title}</h2>
-            {done ? (
-              <Chip tone="ok" dot>
-                Done
-              </Chip>
-            ) : null}
-          </div>
-          {description ? <div className="mt-0.5 text-[13px] text-muted">{description}</div> : null}
+          <h2 className={cn("text-[15px] font-semibold", mode === "upcoming" ? "text-muted" : "text-ink")}>{title}</h2>
+          {open && description ? <div className="mt-0.5 text-[13px] text-muted">{description}</div> : null}
+          {mode === "done" && summary ? <div className="mt-0.5 truncate text-[13px] text-ink-2">{summary}</div> : null}
+          {mode === "upcoming" && waiting ? <div className="mt-0.5 text-[13px] text-faint">{waiting}</div> : null}
         </div>
-      </header>
-      <div className="px-5 py-5">
-        {locked ? (
-          <p className="mb-4 rounded-md border border-line bg-sunken px-3 py-2 text-[13px] text-muted" role="note">
-            {locked}
-          </p>
+        {mode === "done" && onEdit ? (
+          <button type="button" onClick={onEdit} className="mt-0.5 shrink-0 text-[13px] font-medium text-accent hover:underline">
+            Edit
+          </button>
         ) : null}
-        {children}
-      </div>
+        {open && onClose ? (
+          <button type="button" onClick={onClose} className="mt-0.5 shrink-0 text-[13px] font-medium text-ink-2 hover:text-ink">
+            Close
+          </button>
+        ) : null}
+      </header>
+      {open ? <div className="px-5 py-5">{children}</div> : null}
     </Card>
   );
 }
@@ -543,8 +558,33 @@ function StripeSetupRetry() {
 export function Onboarding() {
   const { workspace } = useWorkspace();
   const { billing } = useBilling();
+  const [editing, setEditing] = useState<1 | 2 | 3 | null>(null);
   if (!workspace) return null;
   const s = setupState(workspace, billing);
+  const current: 1 | 2 | 3 | null = !s.addressDone ? 1 : !s.quoteDone ? 2 : !s.paymentDone ? 3 : null;
+  const openStep = editing ?? current;
+  const mode = (n: 1 | 2 | 3, done: boolean): StepMode => (openStep === n ? "open" : done ? "done" : "upcoming");
+  const edit = (n: 1 | 2 | 3) => () => setEditing(n);
+  const close = (n: 1 | 2 | 3, done: boolean) => (editing === n && done ? () => setEditing(null) : undefined);
+
+  const a = workspace.address ?? {};
+  const country = COUNTRIES.find((c) => c.code === a.country)?.name ?? a.country ?? "";
+  const addressSummary = [
+    workspace.companyName,
+    [a.city, country].filter(Boolean).join(", "),
+    `billed in ${toCurrency(workspace.currency).toUpperCase()}`,
+    workspace.unitSystem === "metric" ? "metric units" : "imperial units",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const subscriptionId = workspace.subscriptionId;
+  const rateSummary = `Accepted${subscriptionId ? ` · subscription ${subscriptionId}` : ""}`;
+  const card = workspace.card?.last4
+    ? `${workspace.card.brand ? workspace.card.brand[0].toUpperCase() + workspace.card.brand.slice(1) : "Card"} ending ${workspace.card.last4}`
+    : null;
+  const credits = billing ? formatMoney(billing.credits.availableCents, workspace.currency) : null;
+  const paymentSummary = [card ?? "No card saved", credits ? `${credits} of prepaid sheet credits` : null].filter(Boolean).join(" · ");
+
   return (
     <>
       {!workspace.stripeCustomerId ? <StripeSetupRetry /> : null}
@@ -559,12 +599,30 @@ export function Onboarding() {
           ) : null
         }
       />
-      <div className="grid max-w-4xl grid-cols-1 gap-6">
+      <div className="grid max-w-4xl grid-cols-1 gap-3">
+        {s.complete && editing == null ? (
+          <Notice
+            tone="ok"
+            className="mb-3"
+            title="Setup is done"
+            action={
+              <ButtonLink href="/app/jobs/new" size="sm" variant="primary">
+                Create a job
+              </ButtonLink>
+            }
+          >
+            Upload a plan set next. You see the sheet list and the price before anything is billed.
+          </Notice>
+        ) : null}
         <StepCard
           n={1}
           title="Company and billing address"
+          mode={mode(1, s.addressDone)}
           done={s.addressDone}
           description="Stripe needs a full billing address outside India before any payment. It also goes on every invoice."
+          summary={addressSummary}
+          onEdit={edit(1)}
+          onClose={close(1, s.addressDone)}
         >
           <AddressForm key={workspace.id} workspace={workspace} />
           <UnitsChoice workspace={workspace} />
@@ -572,18 +630,26 @@ export function Onboarding() {
         <StepCard
           n={2}
           title="Rate card"
+          mode={mode(2, s.quoteDone)}
           done={s.quoteDone}
           description="Three metered prices and the things that cost nothing. This is a Stripe quote; accepting it starts your subscription."
-          locked={!s.addressDone ? "Save the billing address first. The quote is addressed to it." : null}
+          summary={rateSummary}
+          waiting={!s.addressDone ? "After the billing address. The quote is addressed to it." : undefined}
+          onEdit={edit(2)}
+          onClose={close(2, s.quoteDone)}
         >
           <RateCardStep workspace={workspace} locked={!s.addressDone} />
         </StepCard>
         <StepCard
           n={3}
           title="Payment"
+          mode={mode(3, s.paymentDone)}
           done={s.paymentDone}
           description="New customers start on prepaid sheet credits. After your first paid invoice you move to billing after delivery."
-          locked={!s.addressDone || !s.quoteDone ? "Save the address and accept the rate card first." : null}
+          summary={paymentSummary}
+          waiting={!s.addressDone || !s.quoteDone ? "After the rate card is accepted." : undefined}
+          onEdit={edit(3)}
+          onClose={close(3, s.paymentDone)}
         >
           <PaymentStep workspace={workspace} locked={!s.addressDone || !s.quoteDone} />
         </StepCard>
