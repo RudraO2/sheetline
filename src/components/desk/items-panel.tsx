@@ -15,6 +15,7 @@ import {
   type TakeoffState,
 } from "@/lib/client/takeoff";
 import { Button } from "@/components/ui/button";
+import { MoreText } from "@/components/ui/card";
 import { Chip } from "@/components/ui/chip";
 import { inputClass } from "@/components/ui/field";
 import { EmptyState } from "@/components/ui/states";
@@ -214,7 +215,7 @@ export function ItemsPanel({
                         </button>
                       ) : null}
                     </div>
-                    {item.basis ? <p className="mt-1 text-[12px] leading-snug text-muted">{item.basis}</p> : null}
+                    {item.basis ? <MoreText className="mt-1">{item.basis}</MoreText> : null}
                     {item.ai && isEdited(item, value == null ? null : deliveredQty(item.unit, value)) ? (
                       <p className="mt-0.5 text-[12px] text-faint">
                         Claude: {item.ai.original.item !== item.name ? `${item.ai.original.item}, ` : ""}

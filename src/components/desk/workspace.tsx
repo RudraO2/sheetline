@@ -38,7 +38,7 @@ import {
 } from "@/lib/client/takeoff";
 import { cn } from "@/lib/client/cn";
 import { Button, ButtonLink } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { Card, Disclosure } from "@/components/ui/card";
 import { Chip } from "@/components/ui/chip";
 import { Countdown } from "@/components/ui/countdown";
 import { inputClass } from "@/components/ui/field";
@@ -51,7 +51,7 @@ import { SuggestionsPanel } from "./suggestions-panel";
 import { DrywallPanel, type WallSource } from "./drywall-panel";
 import { DeliverPanel } from "./deliver-panel";
 
-type PanelTab = "items" | "suggest" | "calc";
+type PanelTab = "items" | "tools";
 type Detail = DeskSheetDetail;
 type FindState = { label: string; tokens: string[]; hits: TextHit[]; missing: string[]; itemName: string };
 
@@ -543,6 +543,7 @@ function Workspace({ detail, refresh }: { detail: Detail; refresh: () => Promise
       return { id: i.id, name: i.name, lf: line?.qty ?? null, runs: itemMeasurements(takeoff, i.id).length };
     });
   const findReady = !!pdf.page && !!fileUrl;
+  const suggestionCount = detail.assist ? mergeSuggestions(detail.assist.map((s) => ({ ...s }))).filter((s) => s.item !== NOTES_ITEM).length : null;
   const findNote = !fileUrl ? "The plan set PDF is not available, so its text cannot be searched." : pdf.error ? `The PDF did not open: ${pdf.error}` : !pdf.page ? "Opening the PDF…" : null;
 
   const scaleSelect = (
@@ -737,9 +738,8 @@ function Workspace({ detail, refresh }: { detail: Detail; refresh: () => Promise
             value={tab}
             onChange={setTab}
             items={[
-              { key: "items", label: "Takeoff", count: done && !takeoff.items.length ? sheet.quantities.length : takeoff.items.length },
-              { key: "suggest", label: "Suggestions", count: detail.assist ? mergeSuggestions(detail.assist.map((s) => ({ ...s }))).filter((s) => s.item !== NOTES_ITEM).length : null },
-              { key: "calc", label: "Drywall and paint" },
+              { key: "items", label: "Quantities", count: done && !takeoff.items.length ? sheet.quantities.length : takeoff.items.length },
+              { key: "tools", label: "More tools" },
             ]}
           />
           <div className="min-h-0 flex-1 lg:overflow-y-auto">
@@ -764,21 +764,35 @@ function Workspace({ detail, refresh }: { detail: Detail; refresh: () => Promise
               {!(done && sheet.quantities.length && !takeoff.items.length) ? (
                 <ItemsPanel state={effective} feetPerUnit={scale.feetPerUnit} readOnly={readOnly} actions={actions} scaleProblem={scale.problem} />
               ) : null}
+              {!readOnly ? (
+                <p className="px-4 py-3 text-[12px] text-muted">
+                  Something missing?{" "}
+                  <button type="button" onClick={() => setTab("tools")} className="font-medium text-accent hover:underline">
+                    More tools
+                  </button>{" "}
+                  has suggestions read from the sheet text and a drywall and paint calculator.
+                </p>
+              ) : null}
             </TabPanel>
-            <TabPanel idPrefix="desk" value="suggest" active={tab}>
-              <SuggestionsPanel
-                sheetId={sheetId}
-                initial={detail.assist}
-                readOnly={readOnly}
-                usedNames={usedNames}
-                findReady={findReady}
-                findNote={findNote}
-                onUse={applySuggestion}
-                onFind={(label, tokens, itemName) => void findOnSheet(label, tokens, itemName)}
-              />
-            </TabPanel>
-            <TabPanel idPrefix="desk" value="calc" active={tab}>
-              <DrywallPanel walls={walls} readOnly={readOnly} onAdd={addCalcLines} />
+            <TabPanel idPrefix="desk" value="tools" active={tab}>
+              <div className="space-y-3 p-4">
+                <p className="text-[12px] text-muted">Extra help for when Claude missed something. You do not need any of this to approve the sheet.</p>
+                <Disclosure flush summary="Suggestions from the sheet text" hint={suggestionCount != null ? plural(suggestionCount, "line") : undefined}>
+                  <SuggestionsPanel
+                    sheetId={sheetId}
+                    initial={detail.assist}
+                    readOnly={readOnly}
+                    usedNames={usedNames}
+                    findReady={findReady}
+                    findNote={findNote}
+                    onUse={applySuggestion}
+                    onFind={(label, tokens, itemName) => void findOnSheet(label, tokens, itemName)}
+                  />
+                </Disclosure>
+                <Disclosure flush summary="Drywall and paint calculator" hint={walls.length ? `${plural(walls.length, "measured wall")}` : undefined}>
+                  <DrywallPanel walls={walls} readOnly={readOnly} onAdd={addCalcLines} />
+                </Disclosure>
+              </div>
             </TabPanel>
           </div>
 
@@ -903,43 +917,51 @@ function ClaudeStatus({
         <div className="min-w-0 flex-1">
           <p className="font-medium text-ink">
             {lines
-              ? `Claude Sonnet 5.5 took off ${plural(lines, "line")}${took ? ` in ${took}` : ""}. Proofread each one against the drawing, then approve.`
+              ? `Claude Sonnet 5.5 took off ${plural(lines, "line")}${took ? ` in ${took}` : ""}. Check each one against the drawing, then approve.`
               : `Claude Sonnet 5.5 found nothing to take off on this sheet${took ? ` (${took})` : ""}. Read its notes, and add a line by hand if something is missing.`}
           </p>
-          <p className="mt-0.5 text-[12px] text-muted">
-            {edited ? `${plural(edited, "line")} changed by you so far. ` : "No line changed yet. "}
-            Boards, studs, track and paint follow the wall lengths and the height below.
-          </p>
-          <label className="mt-2 flex flex-wrap items-center gap-2 text-[12px]">
-            <span className="text-ink-2">Wall height</span>
-            <input
-              type="number"
-              inputMode="decimal"
-              min={metric ? 2 : 6}
-              max={metric ? 12 : 40}
-              step={metric ? "0.05" : "0.5"}
-              value={wallHeight}
-              disabled={readOnly}
-              onChange={(e) => {
-                const n = Number(e.target.value);
-                onWallHeight(e.target.value === "" || !Number.isFinite(n) || n <= 0 ? null : n);
-              }}
-              className={cn(inputClass, "h-7 w-20 px-2 text-right font-mono text-[12px] tabular")}
-            />
-            <span className="text-muted">{metric ? "m" : "ft"}</span>
-            <span className="min-w-0 flex-1 text-muted">{wallHeightSet ? "set by you" : ai.wallHeightBasis ?? ""}</span>
-          </label>
-          {ai.notes.length ? (
-            <ul className="mt-2 list-disc space-y-0.5 pl-4 text-[12px] text-ink-2">
-              {ai.notes.map((n, i) => (
-                <li key={i}>{n}</li>
-              ))}
-            </ul>
-          ) : null}
-          <div className="mt-2 flex flex-wrap items-center gap-2">
-            {rerun("Run Claude again")}
-            <span className="text-[11px] text-faint">Replaces Claude&apos;s lines; lines you added stay.</span>
-          </div>
+          <p className="mt-0.5 text-[12px] text-muted">{edited ? `${plural(edited, "line")} changed by you so far.` : "No line changed yet."}</p>
+          <Disclosure
+            inline
+            className="mt-2"
+            defaultOpen={!lines && ai.notes.length > 0}
+            summary={ai.notes.length ? "Wall height, Claude's notes and re-run" : "Wall height and re-run"}
+            hint={`${wallHeight} ${metric ? "m" : "ft"}${ai.notes.length ? ` · ${plural(ai.notes.length, "note")}` : ""}`}
+          >
+            <div className="mt-2 space-y-2">
+              <p className="text-[12px] text-muted">Boards, studs, track and paint follow the wall lengths and this height.</p>
+              <label className="flex flex-wrap items-center gap-2 text-[12px]">
+                <span className="text-ink-2">Wall height</span>
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  min={metric ? 2 : 6}
+                  max={metric ? 12 : 40}
+                  step={metric ? "0.05" : "0.5"}
+                  value={wallHeight}
+                  disabled={readOnly}
+                  onChange={(e) => {
+                    const n = Number(e.target.value);
+                    onWallHeight(e.target.value === "" || !Number.isFinite(n) || n <= 0 ? null : n);
+                  }}
+                  className={cn(inputClass, "h-7 w-20 px-2 text-right font-mono text-[12px] tabular")}
+                />
+                <span className="text-muted">{metric ? "m" : "ft"}</span>
+                <span className="min-w-0 flex-1 text-muted">{wallHeightSet ? "set by you" : ai.wallHeightBasis ?? ""}</span>
+              </label>
+              {ai.notes.length ? (
+                <ul className="list-disc space-y-0.5 pl-4 text-[12px] text-ink-2">
+                  {ai.notes.map((n, i) => (
+                    <li key={i}>{n}</li>
+                  ))}
+                </ul>
+              ) : null}
+              <div className="flex flex-wrap items-center gap-2">
+                {rerun("Run Claude again")}
+                <span className="text-[11px] text-faint">Replaces Claude&apos;s lines; lines you added stay.</span>
+              </div>
+            </div>
+          </Disclosure>
           {rerunError ? <p className="mt-1 text-[12px] text-bad">{rerunError}</p> : null}
         </div>
       </div>

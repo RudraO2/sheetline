@@ -6,6 +6,7 @@ import { formatFeetInches, parseFeetInches } from "@/lib/takeoff/geometry";
 import { qty } from "@/lib/client/format";
 import { cn } from "@/lib/client/cn";
 import { Button } from "@/components/ui/button";
+import { Disclosure, MoreText } from "@/components/ui/card";
 import { inputClass, Switch } from "@/components/ui/field";
 import { Notice } from "@/components/ui/states";
 import { Segmented } from "@/components/ui/tabs";
@@ -94,8 +95,7 @@ export function DrywallPanel({ walls, readOnly, onAdd }: { walls: WallSource[]; 
   return (
     <div className="flex flex-col">
       <div className="border-b border-line px-4 py-3 text-[13px] text-ink-2">
-        Turns a measured wall into material counts. Every default is a common rule of thumb and every rule is shown, so you can change any
-        input to match the partition schedule.
+        Turns a measured wall into board, framing and paint counts. Defaults are common rules of thumb; every rule is shown.
       </div>
       <div className="space-y-3 px-4 py-4">
         <Row label="Wall length" htmlFor="dw-src">
@@ -129,54 +129,62 @@ export function DrywallPanel({ walls, readOnly, onAdd }: { walls: WallSource[]; 
             ))}
           </div>
         </Row>
-        <Row label="Faces with board">
-          <Segmented size="xs" label="Faces" value={faces} onChange={setFaces} options={[{ key: "1", label: "1 side" }, { key: "2", label: "2 sides" }]} />
-        </Row>
-        <Row label="Layers per face">
-          <Segmented size="xs" label="Layers" value={layers} onChange={setLayers} options={[{ key: "1", label: "1 layer" }, { key: "2", label: "2 layers" }]} />
-        </Row>
-        <Row label="Board size">
-          <Segmented
-            size="xs"
-            label="Board size"
-            value={board}
-            onChange={setBoard}
-            options={(Object.keys(BOARD_AREA_SF) as BoardSize[]).map((b) => ({ key: b, label: `${b.replace("x", " x ")} ft` }))}
-          />
-        </Row>
-        <Row label="Waste, %" htmlFor="dw-w">
-          <input id="dw-w" type="number" min={0} value={waste} onChange={(e) => setWaste(e.target.value)} className={cn(inputClass, "h-8 w-24 font-mono text-[13px]")} disabled={readOnly} />
-        </Row>
-        <Row label="Openings per face, SF" htmlFor="dw-o" hint="Doors and windows to deduct, one face.">
-          <input id="dw-o" type="number" min={0} value={openings} onChange={(e) => setOpenings(e.target.value)} className={cn(inputClass, "h-8 w-24 font-mono text-[13px]")} disabled={readOnly} />
-        </Row>
-        <div className="rounded-md border border-line px-3 py-2.5">
-          <Switch checked={framing} onChange={setFraming} label="Metal studs and track" description="Studs on center plus one per run, top and bottom track." disabled={readOnly} />
-          {framing ? (
-            <div className="mt-2 pl-12">
-              <Segmented size="xs" label="Stud spacing" value={spacing} onChange={setSpacing} options={[{ key: "16", label: '16" o.c.' }, { key: "24", label: '24" o.c.' }]} />
+        <Disclosure
+          inline
+          summary="Board, framing and paint settings"
+          hint={`${faces === "2" ? "2 sides" : "1 side"}, ${layers === "2" ? "2 layers" : "1 layer"}, ${board.replace("x", " x ")} ft, ${waste || 0}% waste`}
+        >
+          <div className="mt-3 space-y-3">
+            <Row label="Faces with board">
+              <Segmented size="xs" label="Faces" value={faces} onChange={setFaces} options={[{ key: "1", label: "1 side" }, { key: "2", label: "2 sides" }]} />
+            </Row>
+            <Row label="Layers per face">
+              <Segmented size="xs" label="Layers" value={layers} onChange={setLayers} options={[{ key: "1", label: "1 layer" }, { key: "2", label: "2 layers" }]} />
+            </Row>
+            <Row label="Board size">
+              <Segmented
+                size="xs"
+                label="Board size"
+                value={board}
+                onChange={setBoard}
+                options={(Object.keys(BOARD_AREA_SF) as BoardSize[]).map((b) => ({ key: b, label: `${b.replace("x", " x ")} ft` }))}
+              />
+            </Row>
+            <Row label="Waste, %" htmlFor="dw-w">
+              <input id="dw-w" type="number" min={0} value={waste} onChange={(e) => setWaste(e.target.value)} className={cn(inputClass, "h-8 w-24 font-mono text-[13px]")} disabled={readOnly} />
+            </Row>
+            <Row label="Openings per face, SF" htmlFor="dw-o" hint="Doors and windows to deduct, one face.">
+              <input id="dw-o" type="number" min={0} value={openings} onChange={(e) => setOpenings(e.target.value)} className={cn(inputClass, "h-8 w-24 font-mono text-[13px]")} disabled={readOnly} />
+            </Row>
+            <div className="rounded-md border border-line px-3 py-2.5">
+              <Switch checked={framing} onChange={setFraming} label="Metal studs and track" description="Studs on center plus one per run, top and bottom track." disabled={readOnly} />
+              {framing ? (
+                <div className="mt-2 pl-12">
+                  <Segmented size="xs" label="Stud spacing" value={spacing} onChange={setSpacing} options={[{ key: "16", label: '16" o.c.' }, { key: "24", label: '24" o.c.' }]} />
+                </div>
+              ) : null}
             </div>
-          ) : null}
-        </div>
-        <div className="rounded-md border border-line px-3 py-2.5">
-          <Switch checked={paint} onChange={setPaint} label="Paint" description="Primer and finish coats on the boarded faces." disabled={readOnly} />
-          {paint ? (
-            <div className="mt-2 grid grid-cols-3 gap-2 pl-12">
-              <label className="text-[11px] text-muted">
-                Finish coats
-                <input type="number" min={0} value={coats} onChange={(e) => setCoats(e.target.value)} className={cn(inputClass, "mt-0.5 h-7 font-mono text-[12px]")} disabled={readOnly} />
-              </label>
-              <label className="text-[11px] text-muted">
-                Primer coats
-                <input type="number" min={0} value={primer} onChange={(e) => setPrimer(e.target.value)} className={cn(inputClass, "mt-0.5 h-7 font-mono text-[12px]")} disabled={readOnly} />
-              </label>
-              <label className="text-[11px] text-muted">
-                SF per gallon
-                <input type="number" min={1} value={coverage} onChange={(e) => setCoverage(e.target.value)} className={cn(inputClass, "mt-0.5 h-7 font-mono text-[12px]")} disabled={readOnly} />
-              </label>
+            <div className="rounded-md border border-line px-3 py-2.5">
+              <Switch checked={paint} onChange={setPaint} label="Paint" description="Primer and finish coats on the boarded faces." disabled={readOnly} />
+              {paint ? (
+                <div className="mt-2 grid grid-cols-3 gap-2 pl-12">
+                  <label className="text-[11px] text-muted">
+                    Finish coats
+                    <input type="number" min={0} value={coats} onChange={(e) => setCoats(e.target.value)} className={cn(inputClass, "mt-0.5 h-7 font-mono text-[12px]")} disabled={readOnly} />
+                  </label>
+                  <label className="text-[11px] text-muted">
+                    Primer coats
+                    <input type="number" min={0} value={primer} onChange={(e) => setPrimer(e.target.value)} className={cn(inputClass, "mt-0.5 h-7 font-mono text-[12px]")} disabled={readOnly} />
+                  </label>
+                  <label className="text-[11px] text-muted">
+                    SF per gallon
+                    <input type="number" min={1} value={coverage} onChange={(e) => setCoverage(e.target.value)} className={cn(inputClass, "mt-0.5 h-7 font-mono text-[12px]")} disabled={readOnly} />
+                  </label>
+                </div>
+              ) : null}
             </div>
-          ) : null}
-        </div>
+          </div>
+        </Disclosure>
       </div>
 
       <div className="border-t border-line px-4 py-3">
@@ -194,7 +202,7 @@ export function DrywallPanel({ walls, readOnly, onAdd }: { walls: WallSource[]; 
                   <tr key={l.item} className="border-t border-line align-top">
                     <td className="py-1.5 pr-2">
                       <div className="text-ink">{l.item.replace(`${label}: `, "")}</div>
-                      <div className="text-[11px] leading-snug text-muted">{l.rule}</div>
+                      <MoreText>{l.rule}</MoreText>
                     </td>
                     <td className="py-1.5 text-right font-mono whitespace-nowrap text-ink tabular">
                       {qty(l.qty, 1)} {l.unit}

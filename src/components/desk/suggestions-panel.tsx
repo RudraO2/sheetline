@@ -8,6 +8,7 @@ import { tagTokens, UNIT_KIND } from "@/lib/client/takeoff";
 import { mergeSuggestions, NOTES_ITEM } from "@/lib/takeoff/assist";
 import { cn } from "@/lib/client/cn";
 import { Button } from "@/components/ui/button";
+import { MoreText } from "@/components/ui/card";
 import { Chip, type Tone } from "@/components/ui/chip";
 import { inputClass } from "@/components/ui/field";
 import { Notice } from "@/components/ui/states";
@@ -66,10 +67,7 @@ export function SuggestionsPanel({
   return (
     <div className="flex flex-col">
       <div className="border-b border-line px-4 py-3">
-        <p className="text-[13px] text-ink-2">
-          Claude Sonnet 5.5 looks at the drawing image and checks it against the sheet&apos;s text layer (partition legend, door and room tags,
-          schedules). Each line says where it came from; you check it against the drawing and measure what it cannot count.
-        </p>
+        <p className="text-[13px] text-ink-2">Claude reads the drawing and its text (legend, tags, schedules) and lists what it can count.</p>
         <div className="mt-2.5 flex flex-wrap items-center gap-2">
           <Button
             size="sm"
@@ -138,7 +136,7 @@ export function SuggestionsPanel({
                 <p className={cn("mt-1 font-mono text-[13px] tabular", s.qty == null ? "text-muted" : "text-ink")}>
                   {s.qty == null ? `Measure on the sheet (${s.unit})` : `${qty(s.qty, 2)} ${s.unit}`}
                 </p>
-                <p className="mt-1 text-[12px] leading-snug text-muted">{s.basis}</p>
+                <MoreText className="mt-1">{s.basis}</MoreText>
                 <div className="mt-2 flex flex-wrap items-center gap-2">
                   {used ? (
                     <span className="inline-flex items-center gap-1 text-[12px] font-medium text-ok">

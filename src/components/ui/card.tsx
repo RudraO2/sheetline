@@ -89,6 +89,8 @@ export function Disclosure({
   hint,
   defaultOpen = false,
   bare = false,
+  inline = false,
+  flush = false,
   className,
   children,
 }: {
@@ -97,9 +99,27 @@ export function Disclosure({
   defaultOpen?: boolean;
   /** Bare: no frame of its own, for wrapping a Card that already has one. */
   bare?: boolean;
+  /** Inline: a small text toggle with no frame, for tight places like a side panel. The caller spaces the content. */
+  inline?: boolean;
+  /** Flush: the framed version without padding around the content, for content that pads itself. */
+  flush?: boolean;
   className?: string;
   children: ReactNode;
 }) {
+  if (inline) {
+    return (
+      <details className={cn("disclosure group", className)} open={defaultOpen || undefined}>
+        <summary className="inline-flex max-w-full items-center gap-1.5 rounded text-[12px] font-medium text-ink-2 hover:text-ink">
+          <svg className="disclosure-chevron size-3.5 shrink-0 text-faint" viewBox="0 0 16 16" fill="none" aria-hidden>
+            <path d="M6 4l4 4-4 4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+          <span className="truncate">{summary}</span>
+          {hint ? <span className="min-w-0 truncate font-normal text-muted">{hint}</span> : null}
+        </summary>
+        {children}
+      </details>
+    );
+  }
   if (bare) {
     return (
       <details className={cn("disclosure group", className)} open={defaultOpen || undefined}>
@@ -127,7 +147,18 @@ export function Disclosure({
         </span>
         {hint ? <span className="shrink-0 text-[13px] font-normal text-muted">{hint}</span> : null}
       </summary>
-      <div className="border-t border-line px-5 py-4">{children}</div>
+      <div className={cn("border-t border-line", !flush && "px-5 py-4")}>{children}</div>
+    </details>
+  );
+}
+
+/** Long helper text shown as one line; a click opens the rest. */
+export function MoreText({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <details className={cn("disclosure group/more", className)}>
+      <summary className="text-[12px] leading-snug text-muted hover:text-ink-2" title="Show all">
+        <span className="line-clamp-1 group-open/more:line-clamp-none">{children}</span>
+      </summary>
     </details>
   );
 }
