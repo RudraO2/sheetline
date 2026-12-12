@@ -4,8 +4,7 @@ import { ChevronRight, CircleCheck, PackageCheck, RefreshCw } from "lucide-react
 import type { DeskSheetView, Meter, QuantityInput } from "@/lib/types";
 import { deliverSheet, errorMessage, type DeliveryResult } from "@/lib/client/api";
 import { useSandboxNow } from "@/lib/client/hooks";
-import { dateTime, dueState, meterLabel, money, plural, sheetLabel, spanLabel } from "@/lib/client/format";
-import { RUSH_SHEET_CENTS } from "@/lib/domain/pricing";
+import { dateTime, dueState, meterLabel, money, plural, sheetLabel, spanLabel, displayRates } from "@/lib/client/format";
 import { cn } from "@/lib/client/cn";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
@@ -251,7 +250,7 @@ export function DeliverPanel({
 
   const state = dueState(sheet.dueAt, now);
   const meter: Meter = sheet.kind === "revised" ? "sheets_revised" : "sheets_taken_off";
-  const total = (sheet.priceCents ?? 0) + (sheet.rush ? RUSH_SHEET_CENTS : 0);
+  const total = (sheet.priceCents ?? 0) + (sheet.rush ? displayRates().rushCents : 0);
   const canDeliver = !blocked && inputs.length > 0;
   const fromClaude = inputs.filter((q) => q.meta?.by === "claude");
   const changed = fromClaude.filter((q) => q.meta?.edited === true).length;
@@ -268,7 +267,7 @@ export function DeliverPanel({
             {sheet.rush ? (
               <>
                 {" "}
-                + <span className="font-mono font-semibold tabular">{money(RUSH_SHEET_CENTS)}</span> rush
+                + <span className="font-mono font-semibold tabular">{money(displayRates().rushCents)}</span> rush
               </>
             ) : null}
           </p>

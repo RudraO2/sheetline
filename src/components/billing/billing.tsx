@@ -5,16 +5,8 @@ import type { BillingView, Meter, WorkspaceView } from "@/lib/types";
 import { billingTrust, errorMessage, openPortal, setBudget, startPackCheckout } from "@/lib/client/api";
 import { revalidate } from "@/lib/client/use-get";
 import { useBilling, useWorkspace } from "@/lib/client/hooks";
-import { dateOnly, dateTime, meterLabel, money, period, plural } from "@/lib/client/format";
-import {
-  PACK_PRICE_CENTS,
-  PACK_SHEETS,
-  REVISED_SHEET_CENTS,
-  RUSH_SHEET_CENTS,
-  TAKEOFF_TIERS,
-  TRUSTED_CAP_RAISED_CENTS,
-  TRUSTED_CAP_START_CENTS,
-} from "@/lib/domain/pricing";
+import { dateOnly, dateTime, meterLabel, money, moneyShort, period, plural, displayRates } from "@/lib/client/format";
+import { PACK_SHEETS } from "@/lib/domain/pricing";
 import { cn } from "@/lib/client/cn";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, PageHeader, Stat } from "@/components/ui/card";
@@ -30,11 +22,11 @@ const CAP_RAISE_AFTER = 3;
 
 const METERS: Meter[] = ["sheets_taken_off", "sheets_revised", "rush_sheets"];
 
-const METER_PRICE: Record<Meter, string> = {
-  sheets_taken_off: TAKEOFF_TIERS.map((t) => money(t.cents).replace(".00", "")).join(" / "),
-  sheets_revised: money(REVISED_SHEET_CENTS),
-  rush_sheets: money(RUSH_SHEET_CENTS),
-};
+const meterPrice = (): Record<Meter, string> => ({
+  sheets_taken_off: displayRates().takeoffTiers.map((t) => moneyShort(t.cents)).join(" / "),
+  sheets_revised: money(displayRates().revisedCents),
+  rush_sheets: money(displayRates().rushCents),
+});
 
 // ---------- Actions shared by the header and the credits card ----------
 
@@ -62,19 +54,19 @@ function TierCard({ billing, workspace }: { billing: BillingView; workspace: Wor
   // trust.paidInvoices counts only invoices paid with real money (card or pack credits); pack receipts do not move the tier.
   const paid = trust?.paidInvoices ?? workspace?.paidInvoices ?? billing.invoices.filter((i) => i.status === "paid").length;
   const trusted = billing.tier === "trusted";
-  const cap = billing.thresholdCapCents ?? (trusted ? TRUSTED_CAP_START_CENTS : null);
+  const cap = billing.thresholdCapCents ?? (trusted ? displayRates().capStartCents : null);
   const steps = [
     { key: "prepaid", title: "Prepaid", detail: "Work runs on prepaid sheet credits.", done: true, current: !trusted },
     {
       key: "trusted",
-      title: `Trusted, ${money(TRUSTED_CAP_START_CENTS)} cap`,
+      title: `Trusted, ${money(displayRates().capStartCents)} cap`,
       detail: "After your first invoice paid by card or pack credits.",
       done: trusted,
       current: trusted && paid < CAP_RAISE_AFTER,
     },
     {
       key: "raised",
-      title: `Trusted, ${money(TRUSTED_CAP_RAISED_CENTS)} cap`,
+      title: `Trusted, ${money(displayRates().capRaisedCents)} cap`,
       detail: `After ${CAP_RAISE_AFTER} paid invoices.`,
       done: trusted && paid >= CAP_RAISE_AFTER,
       current: trusted && paid >= CAP_RAISE_AFTER,
@@ -105,7 +97,7 @@ function TierCard({ billing, workspace }: { billing: BillingView; workspace: Wor
               </p>
               {paid < CAP_RAISE_AFTER ? (
                 <p className="text-muted">
-                  The cap rises to {money(TRUSTED_CAP_RAISED_CENTS)} after {CAP_RAISE_AFTER} paid invoices ({paid} of {CAP_RAISE_AFTER}).
+                  The cap rises to {money(displayRates().capRaisedCents)} after {CAP_RAISE_AFTER} paid invoices ({paid} of {CAP_RAISE_AFTER}).
                 </p>
               ) : null}
             </>
@@ -117,7 +109,7 @@ function TierCard({ billing, workspace }: { billing: BillingView; workspace: Wor
               </p>
               <p>
                 After your first paid invoice you move to <strong className="font-semibold text-ink">Trusted</strong>: billed after delivery,
-                with a spending cap of {money(TRUSTED_CAP_START_CENTS)} a month.
+                with a spending cap of {money(displayRates().capStartCents)} a month.
               </p>
               {trust?.rule ? <p className="text-[12px] text-muted">{trust.rule}</p> : null}
             </>
@@ -190,7 +182,7 @@ function UsageCard({ billing }: { billing: BillingView }) {
                   <div className="font-medium text-ink">{meterLabel(m)}</div>
                   <code className="font-mono text-[11px] text-muted">{m}</code>
                 </TD>
-                <TD className="font-mono text-[13px] whitespace-nowrap tabular">{METER_PRICE[m]}</TD>
+                <TD className="font-mono text-[13px] whitespace-nowrap tabular">{meterPrice()[m]}</TD>
                 <TD className="text-right font-mono tabular">{q}</TD>
                 <TD className="text-right font-mono tabular">{sq ?? "–"}</TD>
                 <TD>
@@ -287,7 +279,7 @@ function CreditsCard({ billing, actions }: { billing: BillingView; actions: Retu
         description="Stripe credit grants. They pay for metered sheets on your invoice before your card is charged."
         actions={
           <Button size="sm" variant="primary" icon={<Plus className="size-4" />} onClick={actions.buyPack} loading={actions.busy === "pack"} disabled={!!actions.busy}>
-            Buy a {PACK_SHEETS}-sheet pack, {money(PACK_PRICE_CENTS)}
+            Buy a {PACK_SHEETS}-sheet pack, {money(displayRates().packCents)}
           </Button>
         }
       />
@@ -328,7 +320,7 @@ function CreditsCard({ billing, actions }: { billing: BillingView; actions: Retu
         </Table>
       ) : (
         <p className="border-t border-line px-5 py-4 text-[13px] text-muted">
-          No credit grants yet. Saving a card adds 10 free sheets; a pack adds {money(PACK_PRICE_CENTS)}.
+          No credit grants yet. Saving a card adds 10 free sheets; a pack adds {money(displayRates().packCents)}.
         </p>
       )}
       {actions.error ? (
@@ -509,7 +501,7 @@ function BudgetCard({ billing }: { billing: BillingView }) {
 function estimateFor(sheets: number) {
   let total = 0;
   let from = 0;
-  for (const t of TAKEOFF_TIERS) {
+  for (const t of displayRates().takeoffTiers) {
     const upTo = Number.isFinite(t.upTo) ? t.upTo : Infinity;
     const n = Math.max(0, Math.min(sheets, upTo) - from);
     total += n * t.cents;

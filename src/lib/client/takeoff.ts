@@ -370,7 +370,16 @@ export function seedFromAi(state: TakeoffState, quantities: QuantityView[], run:
  * Re-works out boards, studs, track and paint from the partition lengths as they are now and the wall height.
  * Derived lines the reviewer typed over stay as typed. Measured partition lengths use the measured value.
  */
-export function rederiveItems(state: TakeoffState, feetPerUnit: number | null, heightFt: number, heightBasis: string | null): TakeoffItem[] {
+export function rederiveItems(
+  state: TakeoffState,
+  feetPerUnit: number | null,
+  heightFt: number,
+  heightBasis: string | null,
+  /** Metric: heightFt is in metres and Claude's lines are in m and m². */
+  units: "imperial" | "metric" = "imperial",
+  boardWord?: string,
+): TakeoffItem[] {
+  const metric = units === "metric";
   if (!(heightFt > 0)) return state.items;
   const lines = state.items.map((i) => {
     const value = itemQty(i, state, feetPerUnit);
@@ -378,14 +387,15 @@ export function rederiveItems(state: TakeoffState, feetPerUnit: number | null, h
     const typedOver = !!i.ai && !!calc?.derived && i.mode === "typed" && !i.ai.rederived && isEdited(i);
     return { item: i.name, unit: i.unit, qty: value ?? 0, meta: { ...(calc ?? {}), partition: i.ai && calc?.partition ? calc.partition : undefined, edited: typedOver } as Record<string, unknown> };
   });
-  const note = heightNote(heightFt, false, heightBasis);
-  const next = rederiveLines(lines, heightFt, (l) => ({ item: l.item, unit: l.unit, qty: l.qty, meta: l.meta as Record<string, unknown> }), note);
+  const note = heightNote(heightFt, false, heightBasis, units);
+  const next = rederiveLines(lines, heightFt, (l) => ({ item: l.item, unit: l.unit, qty: l.qty, meta: l.meta as Record<string, unknown> }), note, units, boardWord);
   return state.items.map((i, k) => {
     const n = next[k];
     if (!i.ai?.calc?.derived || n === lines[k] || !n) return i;
-    if (near(Number(n.qty), Number(i.qty ?? NaN)) && (i.ai.calc.wallHeightFt ?? heightFt) === heightFt) return i;
+    const prevHeight = metric ? i.ai.calc.wallHeightM : i.ai.calc.wallHeightFt;
+    if (near(Number(n.qty), Number(i.qty ?? NaN)) && (prevHeight ?? heightFt) === heightFt) return i;
     const basis = typeof n.meta?.basis === "string" ? (n.meta.basis as string) : i.basis;
-    return { ...i, qty: Number(n.qty), basis, ai: { ...i.ai, rederived: true, calc: { ...i.ai.calc, wallHeightFt: heightFt } } };
+    return { ...i, qty: Number(n.qty), basis, ai: { ...i.ai, rederived: true, calc: { ...i.ai.calc, ...(metric ? { wallHeightM: heightFt } : { wallHeightFt: heightFt }) } } };
   });
 }
 

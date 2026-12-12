@@ -2,8 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { completeCheckout, errorMessage } from "@/lib/client/api";
-import { money } from "@/lib/client/format";
-import { TRIAL_CREDIT_CENTS } from "@/lib/domain/pricing";
+import { money, displayRates } from "@/lib/client/format";
 import { revalidate } from "@/lib/client/use-get";
 import { Notice } from "@/components/ui/states";
 import { Button } from "@/components/ui/button";
@@ -36,7 +35,7 @@ function outcomeMessage(raw: unknown): string {
   if (res.mode === "setup" || res.card) parts.push(`${card} is saved for your monthly invoices.`);
   // A pack bought after the trial reports the old trial as granted+already: do not announce it again.
   const packPurchase = res.mode === "payment" || !!res.pack;
-  if (res.trial?.granted && !(packPurchase && res.trial.already)) parts.push(`${money(TRIAL_CREDIT_CENTS)} of free trial credits added: your first 10 sheets.`);
+  if (res.trial?.granted && !(packPurchase && res.trial.already)) parts.push(`${money(displayRates().trialCents)} of free trial credits added: your first 10 sheets.`);
   else if (res.trial?.already && !packPurchase) parts.push("Your free trial credits were already added.");
   else if (res.trial && res.trial.granted === false && res.trial.reason) parts.push(`No trial credits: ${res.trial.reason}`);
   return parts.length ? parts.join(" ") : "Checkout finished. Your card and credits are updated.";

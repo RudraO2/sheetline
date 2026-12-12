@@ -1,5 +1,6 @@
 import type { SheetView, Tier } from "@/lib/types";
 import { Chip, type Tone } from "./ui/chip";
+import { displayRates, money } from "@/lib/client/format";
 
 const JOB: Record<string, { label: string; tone: Tone }> = {
   draft: { label: "Draft", tone: "neutral" },
@@ -96,7 +97,7 @@ export function TierChip({ tier }: { tier: Tier }) {
 
 export function RushChip() {
   return (
-    <Chip tone="warn" title="24-hour turnaround, $2 per sheet">
+    <Chip tone="warn" title={`24-hour turnaround, ${money(displayRates().rushCents)} per sheet`}>
       Rush
     </Chip>
   );

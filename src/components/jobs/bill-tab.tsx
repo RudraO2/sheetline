@@ -16,7 +16,7 @@ const STATUS: Record<LineStatus, { label: string; tone: Tone }> = {
   billed: { label: "Approved, billed", tone: "accent" },
   pending: { label: "Estimate, not approved yet", tone: "neutral" },
   credit: { label: "Credited back", tone: "ok" },
-  free: { label: "$0", tone: "neutral" },
+  free: { label: "No charge", tone: "neutral" },
 };
 
 const linesOf = (job: JobDetailView) => job.billLines as BillLine[];

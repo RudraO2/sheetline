@@ -135,6 +135,10 @@ export type AiTakeoffView = {
   error: string | null;
   attempts: number;
   wallHeightFt: number | null;
+  /** Metric runs: the same wall height in metres. */
+  wallHeightM?: number | null;
+  /** Units Claude took the sheet off in (the workspace's units at the time). */
+  units?: "imperial" | "metric";
   wallHeightBasis: string | null;
   notes: string[];
 };
@@ -164,6 +168,7 @@ export type QuantityCalc = {
   derivedFrom?: string;
   calc?: "board_sf" | "boards" | "studs" | "track" | "paint_sf" | "primer" | "finish";
   wallHeightFt?: number;
+  wallHeightM?: number;
 };
 
 export type SheetView = {

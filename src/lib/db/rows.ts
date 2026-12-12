@@ -82,6 +82,9 @@ export type SheetStatus = "excluded" | "queued" | "in_progress" | "review" | "de
 /** sheets.ai_summary: sheet-level facts of the automatic takeoff. */
 export type AiSummary = {
   wallHeightFt: number | null;
+  /** Metric workspaces: the wall height in metres (wallHeightFt is the same height in feet). */
+  wallHeightM?: number | null;
+  units?: "imperial" | "metric";
   wallHeightBasis: string | null;
   wallHeightDefaulted: boolean;
   scaleUsed: string | null;

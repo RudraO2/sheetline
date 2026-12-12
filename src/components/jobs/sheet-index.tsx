@@ -5,8 +5,8 @@ import type { JobDetailView, SheetView } from "@/lib/types";
 import { ApiError, errorMessage, patchSheet, startPackCheckout, submitJob } from "@/lib/client/api";
 import { revalidate, revalidatePrefix } from "@/lib/client/use-get";
 import { useBilling } from "@/lib/client/hooks";
-import { disciplineLabel, money, plural } from "@/lib/client/format";
-import { PACK_PRICE_CENTS, PACK_SHEETS, RUSH_SHEET_CENTS, unitPriceCents } from "@/lib/domain/pricing";
+import { disciplineLabel, getDisplayCurrency, money, plural, displayRates } from "@/lib/client/format";
+import { PACK_SHEETS, unitPriceCents } from "@/lib/domain/pricing";
 import { cn } from "@/lib/client/cn";
 import { Card, CardHeader } from "@/components/ui/card";
 import { Table, TD, TH, THead, TR } from "@/components/ui/table";
@@ -20,7 +20,7 @@ export function priceSheets(sheets: SheetView[], usedThisPeriod: number, rush: b
   let i = 0;
   for (const s of sheets) {
     if (!s.tradeRelevant || s.kind === "narrative") continue;
-    prices.set(s.id, { cents: unitPriceCents("sheets_taken_off", usedThisPeriod + i), rushCents: rush ? RUSH_SHEET_CENTS : 0 });
+    prices.set(s.id, { cents: unitPriceCents("sheets_taken_off", usedThisPeriod + i, getDisplayCurrency()), rushCents: rush ? displayRates().rushCents : 0 });
     i += 1;
   }
   return prices;
@@ -105,7 +105,7 @@ export function SheetIndexTable({
                     {p.rushCents ? <div className="text-[12px] text-warn">+{money(p.rushCents)} rush</div> : null}
                   </>
                 ) : (
-                  <span className="text-ok">$0.00</span>
+                  <span className="text-ok">{money(0)}</span>
                 )}
               </TD>
             </TR>
@@ -247,14 +247,14 @@ export function SheetIndexReview({ job, onSubmitted }: { job: JobDetailView; onS
           {job.rush ? (
             <div className="flex justify-between gap-3">
               <span className="text-ink-2">
-                {relevant.length} × rush at {money(RUSH_SHEET_CENTS)}
+                {relevant.length} × rush at {money(displayRates().rushCents)}
               </span>
               <span className="font-mono tabular">{money(rushCents)}</span>
             </div>
           ) : null}
           <div className="flex justify-between gap-3 text-muted">
             <span>{plural(notBilled, "sheet")} outside drywall and paint</span>
-            <span className="font-mono tabular">$0.00</span>
+            <span className="font-mono tabular">{money(0)}</span>
           </div>
           <div className="flex justify-between gap-3 border-t border-line pt-2.5 text-[14px] font-semibold text-ink">
             <span>Total</span>
@@ -301,7 +301,7 @@ export function SheetIndexReview({ job, onSubmitted }: { job: JobDetailView; onS
               ) : null}
             </Notice>
             <Button className="mt-3 w-full" variant="primary" onClick={buyPack} loading={busy === "pack"} disabled={busy !== null}>
-              Buy a {PACK_SHEETS}-sheet pack for {money(PACK_PRICE_CENTS)}
+              Buy a {PACK_SHEETS}-sheet pack for {money(displayRates().packCents)}
             </Button>
           </div>
         ) : null}
