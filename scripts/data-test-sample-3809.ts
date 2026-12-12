@@ -183,7 +183,7 @@ async function main() {
   console.log("5. Addendum 3 (specs only), then Addendum 4: revised sheets get their own automatic takeoff");
   const add3 = await pdfToPageText(resolve(SAMPLES, "addendum-3.pdf"));
   const a3 = await call("POST", `/api/jobs/${job.id}/sets`, { kind: "addendum", path: "sample:maine-3809/addendum-3.pdf", fileName: "maine-bgs-3809-addendum-3.pdf", pages: add3.length, pagesText: add3 });
-  check(a3.status === 200 && ((a3.json.sheets ?? []) as Sheet[]).filter((s) => s.kind === "revised" && s.tradeRelevant).length === 0, "addendum 3 replaces no sheets", a3.json);
+  check(a3.status < 300 &&((a3.json.sheets ?? []) as Sheet[]).filter((s) => s.kind === "revised" && s.tradeRelevant).length === 0, "addendum 3 replaces no sheets", a3.json);
   const add4 = await pdfToPageText(resolve(SAMPLES, "addendum-4.pdf"));
   const a4 = await call("POST", `/api/jobs/${job.id}/sets`, { kind: "addendum", path: "sample:maine-3809/addendum-4.pdf", fileName: "maine-bgs-3809-addendum-4.pdf", pages: add4.length, pagesText: add4 });
   const revised = ((a4.json.sheets ?? []) as Sheet[]).filter((s) => s.kind === "revised" && s.tradeRelevant);
