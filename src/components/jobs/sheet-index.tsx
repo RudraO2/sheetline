@@ -8,7 +8,7 @@ import { useBilling } from "@/lib/client/hooks";
 import { disciplineLabel, getDisplayCurrency, money, plural, displayRates, boardWord } from "@/lib/client/format";
 import { PACK_SHEETS, unitPriceCents } from "@/lib/domain/pricing";
 import { cn } from "@/lib/client/cn";
-import { Card, CardHeader } from "@/components/ui/card";
+import { Card, CardHeader, Disclosure } from "@/components/ui/card";
 import { Table, TD, TH, THead, TR } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/states";
@@ -205,37 +205,51 @@ export function SheetIndexReview({ job, onSubmitted }: { job: JobDetailView; onS
   const baseSet = job.sets.find((x) => x.kind === "base") as (JobDetailView["sets"][number] & { indexSource?: string | null }) | undefined;
   const readByRules = baseSet?.indexSource === "fallback";
 
+  const summary = relevant.length
+    ? `${plural(sheets.length, "sheet")} read from the title blocks. ${plural(relevant.length, "sheet")} with ${boardWord()} or paint work ${relevant.length === 1 ? "is" : "are"} priced${notBilled ? `; ${notBilled} cost nothing` : ""}.`
+    : `${plural(sheets.length, "sheet")} read from the title blocks. None has ${boardWord()} or paint work.`;
+
   return (
-    <div className="grid grid-cols-1 gap-6 xl:grid-cols-[1fr_340px]">
-      <Card>
-        <CardHeader
-          title="Sheet index"
-          description={`${plural(sheets.length, "sheet")} read from the title blocks. ${relevant.length} matter for ${boardWord()} or paint; ${notBilled} cost nothing.`}
-        />
-        {readByRules ? (
-          <div className="border-b border-line px-5 py-3">
-            <Notice tone="warn" title="Read by rules; AI unavailable right now">
-              Sheet numbers, titles and the {boardWord()} or paint call come from the title block text and sheet-number rules. Check the
-              Yes and No column before you submit.
-            </Notice>
+    <Card className="max-w-5xl">
+      <CardHeader
+        title={submitted ? "Sheets and price" : "Check the sheet list and price"}
+        description={summary}
+        actions={
+          <div className="text-right">
+            <div className="text-[12px] text-muted">Estimate</div>
+            <div className="font-mono text-[20px] font-semibold tracking-tight text-ink tabular">{money(total)}</div>
           </div>
-        ) : null}
-        <SheetIndexTable
-          sheets={sheets}
-          prices={prices}
-          caption="Sheets in the plan set"
-          onToggle={submitted ? undefined : toggle}
-          toggling={toggling}
-        />
-        {!submitted ? (
-          <p className="border-t border-line px-5 py-3 text-[12px] text-muted">
-            The {boardWord()} and paint column is our first read of each title block. Skip a sheet you will not bid, or add one we left out; the estimate updates.
-          </p>
-        ) : null}
-      </Card>
-      <Card className="self-start xl:sticky xl:top-4">
-        <CardHeader title="Estimate" description="Before anything is billed." />
-        <div className="space-y-2.5 px-5 py-4 text-[13px]">
+        }
+      />
+      {readByRules ? (
+        <div className="border-b border-line px-5 py-3">
+          <Notice tone="warn" title="Read by rules; AI unavailable right now">
+            Sheet numbers, titles and the {boardWord()} or paint call come from the title block text and sheet-number rules. Check the Yes and
+            No column before you submit.
+          </Notice>
+        </div>
+      ) : null}
+
+      <div className="border-b border-line px-5 py-3">
+        <Disclosure
+          inline
+          defaultOpen={readByRules}
+          summary={`See all ${plural(sheets.length, "sheet")}`}
+          hint={submitted ? undefined : "skip a sheet or add one we left out"}
+        >
+          <div className="-mx-5 mt-3 border-t border-line">
+            <SheetIndexTable sheets={sheets} prices={prices} caption="Sheets in the plan set" onToggle={submitted ? undefined : toggle} toggling={toggling} />
+            {!submitted ? (
+              <p className="border-t border-line px-5 pt-3 text-[12px] text-muted">
+                The {boardWord()} and paint column is our first read of each title block. The estimate updates when you skip or add a sheet.
+              </p>
+            ) : null}
+          </div>
+        </Disclosure>
+      </div>
+
+      <div className="grid gap-6 px-5 py-4 md:grid-cols-2">
+        <div className="space-y-2 text-[13px]">
           {[...byPrice.entries()].map(([cents, n]) => (
             <div key={cents} className="flex justify-between gap-3">
               <span className="text-ink-2">
@@ -252,25 +266,28 @@ export function SheetIndexReview({ job, onSubmitted }: { job: JobDetailView; onS
               <span className="font-mono tabular">{money(rushCents)}</span>
             </div>
           ) : null}
-          <div className="flex justify-between gap-3 text-muted">
-            <span>{plural(notBilled, "sheet")} outside {boardWord()} and paint</span>
-            <span className="font-mono tabular">{money(0)}</span>
-          </div>
-          <div className="flex justify-between gap-3 border-t border-line pt-2.5 text-[14px] font-semibold text-ink">
+          {notBilled ? (
+            <div className="flex justify-between gap-3 text-muted">
+              <span>{plural(notBilled, "sheet")} outside {boardWord()} and paint</span>
+              <span className="font-mono tabular">{money(0)}</span>
+            </div>
+          ) : null}
+          <div className="flex justify-between gap-3 border-t border-line pt-2 text-[14px] font-semibold text-ink">
             <span>Total</span>
             <span className="font-mono tabular">{money(total)}</span>
           </div>
-          {used > 0 ? <p className="text-[12px] text-muted">Priced after {used} first takeoffs already used this month.</p> : null}
+          <p className="text-[12px] text-muted">
+            Nothing is billed until a sheet is delivered.{used > 0 ? ` Priced after ${used} first takeoffs already used this month.` : ""}
+          </p>
         </div>
-        <div className="space-y-3 border-t border-line px-5 py-4">
+
+        <div className="space-y-3">
           <div className="flex justify-between text-[13px]">
             <span className="text-ink-2">Prepaid sheet credits</span>
             <span className="font-mono tabular">{available == null ? "–" : money(available)}</span>
           </div>
           {!prepaid ? (
-            <p className="text-[12px] text-muted">
-              Trusted account: billed after delivery, spending cap {money(billing?.thresholdCapCents ?? null)}.
-            </p>
+            <p className="text-[12px] text-muted">Trusted account: billed after delivery, spending cap {money(billing?.thresholdCapCents ?? null)}.</p>
           ) : short ? (
             <p className="text-[12px] text-warn">This job needs more than your credits. Buy a pack or remove rush.</p>
           ) : null}
@@ -279,33 +296,33 @@ export function SheetIndexReview({ job, onSubmitted }: { job: JobDetailView; onS
               Submitted for takeoff
             </Chip>
           ) : (
-            <Button variant="primary" className="w-full" onClick={submit} loading={busy === "submit"} disabled={busy !== null || relevant.length === 0}>
-              Submit for takeoff
+            <Button variant="primary" size="lg" className="w-full" onClick={submit} loading={busy === "submit"} disabled={busy !== null || relevant.length === 0}>
+              Submit {plural(relevant.length, "sheet")} for takeoff
             </Button>
           )}
           {relevant.length === 0 && !submitted ? (
             <p className="text-[12px] text-muted">No sheet in this set has {boardWord()} or paint scope, so there is nothing to take off.</p>
           ) : null}
           {error ? <Notice tone="bad">{error}</Notice> : null}
+          {shortfall ? (
+            <div>
+              <Notice tone="warn" title="Not enough prepaid sheet credits">
+                You have {money(shortfall.haveCents ?? 0)} of prepaid sheet credits; this job needs {money(shortfall.needCents)}.
+                {shortfall.availableCents != null ? (
+                  <span className="mt-1.5 block text-[12px] text-ink-2">
+                    Stripe shows {money(shortfall.availableCents)} in credit grants
+                    {shortfall.unbilledCents ? <>, {money(shortfall.unbilledCents)} already used this month and not yet invoiced</> : null}
+                    {shortfall.atDeskCents ? <>, {money(shortfall.atDeskCents)} held for sheets already at the desk</> : null}.
+                  </span>
+                ) : null}
+              </Notice>
+              <Button className="mt-3 w-full" variant="primary" onClick={buyPack} loading={busy === "pack"} disabled={busy !== null}>
+                Buy a {PACK_SHEETS}-sheet pack for {money(displayRates().packCents)}
+              </Button>
+            </div>
+          ) : null}
         </div>
-        {shortfall ? (
-          <div className="border-t border-line px-5 py-4">
-            <Notice tone="warn" title="Not enough prepaid sheet credits">
-              You have {money(shortfall.haveCents ?? 0)} of prepaid sheet credits; this job needs {money(shortfall.needCents)}.
-              {shortfall.availableCents != null ? (
-                <span className="mt-1.5 block text-[12px] text-ink-2">
-                  Stripe shows {money(shortfall.availableCents)} in credit grants
-                  {shortfall.unbilledCents ? <>, {money(shortfall.unbilledCents)} already used this month and not yet invoiced</> : null}
-                  {shortfall.atDeskCents ? <>, {money(shortfall.atDeskCents)} held for sheets already at the desk</> : null}.
-                </span>
-              ) : null}
-            </Notice>
-            <Button className="mt-3 w-full" variant="primary" onClick={buyPack} loading={busy === "pack"} disabled={busy !== null}>
-              Buy a {PACK_SHEETS}-sheet pack for {money(displayRates().packCents)}
-            </Button>
-          </div>
-        ) : null}
-      </Card>
-    </div>
+      </div>
+    </Card>
   );
 }

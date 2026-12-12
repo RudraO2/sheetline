@@ -1,7 +1,8 @@
 "use client";
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { FileStack } from "lucide-react";
+import { Check, FileStack } from "lucide-react";
+import { cn } from "@/lib/client/cn";
 import { createJob, errorMessage } from "@/lib/client/api";
 import { BASE_STEPS, newBaseCtx, runBase, sampleFile, type BaseCtx } from "@/lib/client/pipeline";
 import { useStepRun } from "@/lib/client/use-step-run";
@@ -10,7 +11,7 @@ import { useBilling, useJob, useWorkspace } from "@/lib/client/hooks";
 import { money, displayRates } from "@/lib/client/format";
 import { setupState } from "@/components/app/setup";
 import { Button, ButtonLink } from "@/components/ui/button";
-import { Card, CardHeader, PageHeader } from "@/components/ui/card";
+import { Card, CardHeader, Disclosure, PageHeader } from "@/components/ui/card";
 import { Field, Switch, TextField, inputClass } from "@/components/ui/field";
 import { ProgressSteps } from "@/components/ui/steps";
 import { ErrorState, Notice, Spinner, TableSkeleton } from "@/components/ui/states";
@@ -38,6 +39,30 @@ type SampleKey = keyof typeof SAMPLES;
 const pad = (n: number) => String(n).padStart(2, "0");
 const dateInput = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const inDays = (n: number) => dateInput(new Date(Date.now() + n * 86_400_000));
+
+const FLOW = ["Choose the drawings", "Check sheets and price", "Submit"] as const;
+
+/** Where the customer is in the three steps of a new job. */
+function FlowSteps({ at }: { at: 0 | 1 | 2 }) {
+  return (
+    <ol className="mb-6 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]" aria-label="Steps">
+      {FLOW.map((label, i) => (
+        <li key={label} className="flex items-center gap-2" aria-current={i === at ? "step" : undefined}>
+          <span
+            className={cn(
+              "flex size-5 items-center justify-center rounded-full font-mono text-[11px] tabular",
+              i < at ? "bg-ok text-white" : i === at ? "bg-accent text-white" : "bg-sunken text-muted ring-1 ring-line",
+            )}
+          >
+            {i < at ? <Check className="size-3" strokeWidth={3} aria-hidden /> : i + 1}
+          </span>
+          <span className={i === at ? "font-medium text-ink" : "text-muted"}>{label}</span>
+          {i < FLOW.length - 1 ? <span className="mx-1 h-px w-6 bg-line-strong" aria-hidden /> : null}
+        </li>
+      ))}
+    </ol>
+  );
+}
 
 function JobReview({ jobId }: { jobId: string }) {
   const router = useRouter();
@@ -128,13 +153,14 @@ export function NewJob() {
         <PageHeader
           eyebrow="New job"
           title={name}
-          description="Check the sheet index and the estimate. Nothing is billed until a sheet is delivered."
+          description="Check which sheets are priced, then submit. Nothing is billed until a sheet is delivered."
           actions={
-            <ButtonLink href={`/app/jobs/${jobId}`} variant="secondary">
-              Open the job
+            <ButtonLink href={`/app/jobs/${jobId}`} variant="ghost">
+              Save and open the job
             </ButtonLink>
           }
         />
+        <FlowSteps at={1} />
         {!setup.complete ? (
           <Notice
             tone="warn"
@@ -158,6 +184,7 @@ export function NewJob() {
     return (
       <>
         <PageHeader eyebrow="New job" title={name} description={`Reading ${ctx.file.name} in your browser. Keep this tab open.`} />
+        <FlowSteps at={1} />
         <Card className="max-w-2xl">
           <CardHeader
             title="Processing the plan set"
@@ -194,13 +221,15 @@ export function NewJob() {
     );
 
   // ---------- Form ----------
+  const optionsHint = [location.trim() || null, rush ? "rush" : null].filter(Boolean).join(" · ") || "location, rush";
   return (
     <>
-      <PageHeader title="New job" description="Upload the plan set for one bid. You see the sheet index and the price before anything is billed." />
+      <PageHeader title="New job" description="Upload the plan set for one bid. You see the sheet list and the price before anything is billed." />
+      <FlowSteps at={0} />
       {workspace && !setup.complete ? (
         <Notice
           tone="info"
-          className="mb-6 max-w-5xl"
+          className="mb-6 max-w-2xl"
           title="You can read a plan set before setup is finished"
           action={
             <ButtonLink href="/app/onboarding" size="sm">
@@ -211,12 +240,48 @@ export function NewJob() {
           Submitting it for takeoff needs an accepted rate card and prepaid sheet credits.
         </Notice>
       ) : null}
-      <form onSubmit={onSubmit} noValidate className="grid max-w-5xl gap-6 lg:grid-cols-2">
+      <form onSubmit={onSubmit} noValidate className="max-w-2xl">
         <Card>
-          <CardHeader title="Job" description="These go on every bill line for this job." />
-          <div className="space-y-4 px-5 py-5">
+          <div className="space-y-5 px-5 py-5">
+            <div>
+              <p className="mb-2 text-[14px] font-medium text-ink">Plan set</p>
+              <PdfPicker
+                file={file}
+                onFile={(f) => {
+                  setFile(f);
+                  setSamplePath(null);
+                }}
+                disabled={loadingSample !== null}
+              />
+              {errors.file ? (
+                <p className="mt-1.5 text-[12px] text-bad" role="alert">
+                  {errors.file}
+                </p>
+              ) : null}
+              {!file ? (
+                <div className="mt-3 flex items-start gap-3 rounded-lg border border-line bg-sunken/50 px-4 py-3">
+                  <FileStack className="mt-0.5 size-4 shrink-0 text-muted" aria-hidden />
+                  <div className="min-w-0 text-[13px]">
+                    <p className="text-ink-2">No plan set at hand? Use one from a real public bid.</p>
+                    <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
+                      <Button size="sm" onClick={() => void loadSample("3809")} loading={loadingSample === "3809"} disabled={loadingSample !== null}>
+                        Maine BGS 3809: 8 sheets, 2 addenda
+                      </Button>
+                      <button
+                        type="button"
+                        className="text-[13px] font-medium text-ink-2 underline underline-offset-2 hover:text-ink disabled:opacity-50"
+                        onClick={() => void loadSample("3843")}
+                        disabled={loadingSample !== null}
+                      >
+                        {loadingSample === "3843" ? "Loading..." : "Maine BGS 3843: 6 sheets, 3 addenda"}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ) : null}
+            </div>
+
             <TextField label="Job name" value={name} onChange={(e) => setName(e.target.value)} error={errors.name} placeholder="e.g. Riverside Clinic fit-out" />
-            <TextField label="Location" value={location} onChange={(e) => setLocation(e.target.value)} placeholder="City, State" hint="Optional" />
             <Field label="Bid due" error={errors.date} hint="Every sheet gets a promised delivery time before this. Late sheets are credited.">
               <div className="flex flex-wrap gap-2">
                 <input
@@ -247,65 +312,25 @@ export function NewJob() {
                 </Button>
               </div>
             </Field>
-            <Switch
-              checked={rush}
-              onChange={setRush}
-              label="Rush: 24-hour turnaround"
-              description={`Adds ${money(displayRates().rushCents)} per billed sheet.`}
-            />
-          </div>
-        </Card>
-        <Card className="flex flex-col">
-          <CardHeader title="Plan set" description="The full drawing set as issued for bid." />
-          <div className="flex flex-1 flex-col gap-4 px-5 py-5">
-            <PdfPicker
-              file={file}
-              onFile={(f) => {
-                setFile(f);
-                setSamplePath(null);
-              }}
-              disabled={loadingSample !== null}
-            />
-            {errors.file ? (
-              <p className="-mt-2 text-[12px] text-bad" role="alert">
-                {errors.file}
-              </p>
-            ) : null}
-            {!file ? (
-              <div className="rounded-lg border border-line bg-sunken/50 p-4">
-                <div className="flex items-start gap-3">
-                  <FileStack className="mt-0.5 size-4 shrink-0 text-muted" aria-hidden />
-                  <div className="min-w-0">
-                    <p className="text-[13px] font-medium text-ink">No plan set at hand?</p>
-                    <p className="mt-0.5 text-[13px] text-muted">
-                      Eight sheets from a real public bid: floor plans, ceiling plan, stair details and finish plans of a college
-                      health science center renovation. Two real addenda follow on the job page.
-                    </p>
-                    <Button className="mt-3" size="sm" onClick={() => void loadSample("3809")} loading={loadingSample === "3809"} disabled={loadingSample !== null}>
-                      Use the sample set: Maine BGS 3809 health science center
-                    </Button>
-                    <p className="mt-3 text-[12px] text-muted">
-                      Or a smaller one: six sheets of the Maine BGS 3843 wellness center renovation, with three addenda.{" "}
-                      <button
-                        type="button"
-                        className="font-medium text-ink underline underline-offset-2 disabled:opacity-50"
-                        onClick={() => void loadSample("3843")}
-                        disabled={loadingSample !== null}
-                      >
-                        {loadingSample === "3843" ? "Loading..." : "Use Maine BGS 3843"}
-                      </button>
-                    </p>
-                  </div>
-                </div>
+
+            <Disclosure inline summary="Options" hint={optionsHint}>
+              <div className="mt-3 space-y-4 rounded-lg border border-line px-4 py-4">
+                <TextField label="Location" value={location} onChange={(e) => setLocation(e.target.value)} placeholder="City, State" hint="Optional. Shown on the bill lines." />
+                <Switch
+                  checked={rush}
+                  onChange={setRush}
+                  label="Rush: 24-hour turnaround"
+                  description={`Adds ${money(displayRates().rushCents)} per billed sheet.`}
+                />
               </div>
-            ) : null}
-            <div className="mt-auto space-y-3">
-              {formError ? <Notice tone="bad">{formError}</Notice> : null}
-              <Button type="submit" variant="primary" size="lg" className="w-full" disabled={loadingSample !== null}>
-                Read the drawings
-              </Button>
-              <p className="text-center text-[12px] text-muted">Reading the set is free. Takeoff starts only when you submit.</p>
-            </div>
+            </Disclosure>
+          </div>
+          <div className="space-y-3 border-t border-line px-5 py-4">
+            {formError ? <Notice tone="bad">{formError}</Notice> : null}
+            <Button type="submit" variant="primary" size="lg" className="w-full" disabled={loadingSample !== null}>
+              Read the drawings
+            </Button>
+            <p className="text-center text-[12px] text-muted">Reading the set is free. Takeoff starts only when you submit.</p>
           </div>
         </Card>
       </form>

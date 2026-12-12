@@ -219,7 +219,6 @@ export function JobDetail() {
       <RepairPanel job={job} />
       {isDraft ? (
         <div className="mb-8">
-          <h2 className="mb-3 text-[15px] font-semibold text-ink">Ready to submit</h2>
           <SheetIndexReview job={job} onSubmitted={() => void refresh()} />
         </div>
       ) : null}
