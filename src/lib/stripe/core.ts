@@ -134,14 +134,17 @@ function sumBalances(s: Stripe.Billing.CreditBalanceSummary | null) {
  */
 export async function creditBalanceCents(customerId: string, grants?: Stripe.Billing.CreditGrant[]): Promise<{ available: number; ledger: number }> {
   const s = stripe();
+  // The scope summary does not need the grant list, so it runs while the list loads (saves about a second per submit).
+  const mainP = s.billing.creditBalanceSummaries.retrieve({
+    customer: customerId,
+    filter: { type: "applicability_scope", applicability_scope: { prices: METERED_PRICE_IDS.map((id) => ({ id })) } },
+  });
+  mainP.catch(() => {}); // awaited below; this only keeps an early failure from being reported as unhandled
   const all = grants ?? (await listGrants(customerId));
   // Expired grants report 0 in the summary, so only voided and non-USD grants are skipped here.
   const partial = all.filter((g) => !grantCoversAll(g) && isUsable(g));
   const [main, ...parts] = await Promise.all([
-    s.billing.creditBalanceSummaries.retrieve({
-      customer: customerId,
-      filter: { type: "applicability_scope", applicability_scope: { prices: METERED_PRICE_IDS.map((id) => ({ id })) } },
-    }),
+    mainP,
     ...partial.map((g) =>
       s.billing.creditBalanceSummaries
         .retrieve({ customer: customerId, filter: { type: "credit_grant", credit_grant: g.id } })
