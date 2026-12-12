@@ -4,6 +4,7 @@ import { ArrowRight } from "lucide-react";
 import { Wordmark } from "@/components/brand";
 import { SiteFooter } from "@/components/site-footer";
 import { ButtonA } from "@/components/ui/button";
+import { Disclosure } from "@/components/ui/card";
 import { MAINE_ADDENDA, MaineExampleTable, maineBill } from "@/components/pricing/maine-example";
 import { PACK, TRIAL_SHEETS } from "@/components/pricing/rate-table";
 import { LandingPrices } from "@/components/landing/price-switcher";
@@ -234,18 +235,17 @@ export default function Landing() {
               ))}
             </ol>
 
-            <div className="mt-12 rounded-xl border border-line bg-surface">
-              <div className="border-b border-line px-5 py-4">
-                <h3 className="text-[15px] font-semibold text-ink">A real example: Maine BGS project 3843, wellness center renovation</h3>
-                <p className="mt-0.5 text-[13px] text-muted">
-                  Six drawing sheets (GI001–GI003, AD101, AE101, AE501) and three addenda, from the State of Maine Bureau of General
-                  Services public bid documents. This is the sample set you can upload in the demo.
-                </p>
-              </div>
-              <div className="px-5 py-3">
-                <MaineExampleTable />
-              </div>
-            </div>
+            <Disclosure
+              className="mt-12"
+              summary="See a real example: Maine BGS project 3843, wellness center renovation"
+              hint="3 addenda"
+            >
+              <p className="mb-3 text-[13px] text-muted">
+                Six drawing sheets (GI001–GI003, AD101, AE101, AE501) and three addenda, from the State of Maine Bureau of General Services
+                public bid documents.
+              </p>
+              <MaineExampleTable />
+            </Disclosure>
           </div>
         </section>
 
@@ -253,9 +253,8 @@ export default function Landing() {
           <div className="mx-auto max-w-6xl px-5 py-16">
             <h2 className="text-[28px] font-semibold tracking-tight text-ink">Prices</h2>
             <p className="mt-2 max-w-2xl text-[16px] text-ink-2">
-              Cards only, for customers anywhere outside India. You pay in one of eight currencies: US dollars, British pounds, euros,
-              Australian, Canadian, New Zealand and Singapore dollars, or UAE dirhams. The rest of Europe pays in euros and everyone else in
-              US dollars. These are the same prices on the Stripe quote you accept before any work starts.
+              Cards only, for customers outside India, billed in your own currency (USD, GBP, EUR, AUD, CAD, NZD, SGD or AED). The same
+              prices appear on the Stripe quote you accept before any work starts.
             </p>
             <LandingPrices />
           </div>
@@ -263,11 +262,11 @@ export default function Landing() {
 
         <section id="trust" className="scroll-mt-16 border-b border-line bg-canvas">
           <div className="mx-auto max-w-6xl px-5 py-16">
-            <h2 className="text-[28px] font-semibold tracking-tight text-ink">When you pay</h2>
-            <p className="mt-2 max-w-2xl text-[16px] text-ink-2">
-              Credit follows trust. You start on prepaid sheet credits and move to billing after delivery once you have paid an invoice.
-            </p>
-            <div className="mt-10 grid grid-cols-1 gap-x-8 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
+            <h2 className="text-[28px] font-semibold tracking-tight text-ink">The details</h2>
+            <p className="mt-2 max-w-2xl text-[16px] text-ink-2">Open what you need.</p>
+            <div className="mt-8 grid grid-cols-1 gap-3">
+              <Disclosure summary="When you pay: credit follows trust" hint="Prepaid first, then billed after delivery">
+            <div className="grid grid-cols-1 gap-x-8 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
               {TRUST.map((t) => (
                 <div key={t.title}>
                   <h3 className="text-[15px] font-semibold text-ink">{t.title}</h3>
@@ -275,13 +274,9 @@ export default function Landing() {
                 </div>
               ))}
             </div>
-          </div>
-        </section>
-
-        <section id="who" className="scroll-mt-16 border-b border-line">
-          <div className="mx-auto max-w-6xl px-5 py-16">
-            <h2 className="text-[28px] font-semibold tracking-tight text-ink">Who it is for</h2>
-            <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-2">
+              </Disclosure>
+              <Disclosure summary="Who it is for, and who does the work" hint="Subcontractors outside India">
+            <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
               <div className="rounded-xl border border-line bg-surface p-6">
                 <p className="text-[13px] font-medium text-muted">The customer</p>
                 <h3 className="mt-1 text-[18px] font-semibold text-ink">Drywall, plasterboard and paint subcontractors outside India</h3>
@@ -301,6 +296,8 @@ export default function Landing() {
                   sheet, an estimator takes it off by hand. Approving the sheet is the moment you are billed.
                 </p>
               </div>
+            </div>
+              </Disclosure>
             </div>
           </div>
         </section>
