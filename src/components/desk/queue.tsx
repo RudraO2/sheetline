@@ -8,14 +8,14 @@ import { useDeskQueue, useSandboxNow, useWorkspace } from "@/lib/client/hooks";
 import { dateTime, dueState, meterLabel, money, plural, sheetLabel, spanLabel, type DueState, displayRates } from "@/lib/client/format";
 import { cn } from "@/lib/client/cn";
 import { Button, ButtonLink } from "@/components/ui/button";
-import { Card, CardHeader, PageHeader, Stat } from "@/components/ui/card";
+import { Card, CardHeader, Disclosure, PageHeader } from "@/components/ui/card";
 import { Chip } from "@/components/ui/chip";
 import { Countdown } from "@/components/ui/countdown";
 import { inputClass } from "@/components/ui/field";
 import { EmptyState, ErrorState, TableSkeleton } from "@/components/ui/states";
 import { Table, TD, TH, THead, TR } from "@/components/ui/table";
 import { Segmented } from "@/components/ui/tabs";
-import { RushChip, SheetStatusChip } from "@/components/status";
+import { RushChip } from "@/components/status";
 import { SheetImage } from "@/components/jobs/sheet-image";
 
 type Filter = "all" | "rush" | "risk" | "revised";
@@ -139,13 +139,21 @@ export function DeskQueue() {
   }, [sheets, now]);
 
   const recentOnTime = recent.filter((r) => !r.late).length;
+  const nextReview = (sheets ?? []).find((s) => deskState(s) === "review") ?? null;
+  const filterHint = [
+    q.trim() ? `"${q.trim()}"` : null,
+    filter === "rush" ? "rush" : filter === "risk" ? "late or at risk" : filter === "revised" ? "revised" : null,
+    status === "review" ? "ready for review" : status === "working" ? "Claude working" : status === "manual" ? "by hand" : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   return (
     <>
       <PageHeader
         eyebrow="Estimating desk, India"
         title="Review queue"
-        description="Claude Sonnet 5.5 takes off every sheet a customer sends. A person here proofreads each line against the drawing and approves it; approving is the moment the sheet is billed. A sheet approved after its promised time is credited back automatically."
+        description="Claude Sonnet 5.5 takes off each sheet a customer sends. Check its lines against the drawing and approve: approving bills the sheet. A sheet approved after its promised time is credited back."
         actions={
           <>
             <Segmented
@@ -174,80 +182,88 @@ export function DeskQueue() {
         </p>
       ) : null}
 
-      <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <Card className={cn("px-5 py-4", counts.byState.review > 0 && "border-accent-line")}>
-          <Stat
-            label="Ready for review"
-            value={sheets ? String(counts.byState.review) : "–"}
-            hint={sheets ? `${plural(counts.total, "sheet")} waiting in all · ${counts.rush} rush` : undefined}
-          />
+      {sheets && sheets.length ? (
+        <Card className={cn("mb-6", nextReview && "border-accent-line")}>
+          <div className="flex flex-wrap items-center justify-between gap-4 px-5 py-4">
+            <div className="min-w-0">
+              <p className="text-[15px] font-semibold text-ink">
+                {nextReview
+                  ? `${plural(counts.byState.review, "sheet")} ready for review`
+                  : counts.byState.working
+                    ? `Claude is taking off ${plural(counts.byState.working, "sheet")}`
+                    : `${plural(counts.byState.manual, "sheet")} to take off by hand`}
+              </p>
+              <p className="mt-0.5 text-[13px] text-muted">
+                {[
+                  counts.byState.working && nextReview ? `${counts.byState.working} with Claude` : null,
+                  counts.byState.manual && (nextReview || counts.byState.working) ? `${counts.byState.manual} by hand` : null,
+                  counts.late ? `${counts.late} past the promised time` : null,
+                  counts.risk ? `${counts.risk} with under 2 hours left` : null,
+                  `${money(counts.cents)} billed when approved`,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
+            </div>
+            {nextReview ? (
+              <ButtonLink href={`/desk/sheets/${nextReview.id}`} variant="primary">
+                Review {sheetLabel(nextReview)}
+                <ChevronRight className="size-3.5" aria-hidden />
+              </ButtonLink>
+            ) : counts.byState.working ? (
+              <p className="text-[13px] text-muted">Sheets move to review on their own, usually in one to three minutes.</p>
+            ) : null}
+          </div>
         </Card>
-        <Card className="px-5 py-4">
-          <Stat
-            label="Claude working"
-            value={sheets ? String(counts.byState.working) : "–"}
-            hint={sheets ? `${counts.byState.manual} taken off by hand` : undefined}
-          />
-        </Card>
-        <Card className={cn("px-5 py-4", counts.late > 0 && "border-bad-line")}>
-          <Stat
-            label="Past the promised time"
-            value={sheets ? String(counts.late) : "–"}
-            hint={sheets ? `${counts.risk} more with under 2 hours left` : undefined}
-          />
-        </Card>
-        <Card className="px-5 py-4">
-          <Stat
-            label="Billed when approved"
-            value={sheets ? money(counts.cents) : "–"}
-            hint={sheets ? `${plural(counts.priced, "sheet")} at this month's prices` : undefined}
-          />
-        </Card>
-      </div>
+      ) : null}
 
       <Card>
         <CardHeader
-          title="Sheets to review"
-          description={sheets ? `${rows.length} of ${plural(counts.total, "sheet")} shown` : undefined}
-          actions={
-            <div className="flex flex-wrap items-center gap-2">
-              <label className="relative">
-                <span className="sr-only">Search sheets</span>
-                <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-faint" aria-hidden />
-                <input
-                  value={q}
-                  onChange={(e) => setQ(e.target.value)}
-                  placeholder="Sheet, job or customer"
-                  className={cn(inputClass, "h-8 w-52 pl-8 text-[13px]")}
-                />
-              </label>
-              <Segmented
-                size="xs"
-                label="Filter"
-                value={filter}
-                onChange={setFilter}
-                options={[
-                  { key: "all", label: "All" },
-                  { key: "rush", label: "Rush" },
-                  { key: "risk", label: "Late or at risk" },
-                  { key: "revised", label: "Revised" },
-                ]}
-              />
-              <Segmented
-                size="xs"
-                label="Status"
-                value={status}
-                onChange={setStatus}
-                options={[
-                  { key: "any", label: "Any status" },
-                  { key: "review", label: `Ready for review${sheets ? ` (${counts.byState.review})` : ""}` },
-                  { key: "working", label: `Claude working${sheets ? ` (${counts.byState.working})` : ""}` },
-                  { key: "manual", label: `By hand${sheets ? ` (${counts.byState.manual})` : ""}` },
-                ]}
-              />
-            </div>
-          }
+          title="Sheets at the desk"
+          description={sheets ? (rows.length === counts.total ? plural(counts.total, "sheet") : `${rows.length} of ${plural(counts.total, "sheet")} shown`) : undefined}
         />
+        {sheets && sheets.length ? (
+          <div className="border-b border-line px-5 py-3">
+            <Disclosure inline summary="Search and filter" hint={filterHint || undefined} defaultOpen={!!filterHint}>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <label className="relative">
+                  <span className="sr-only">Search sheets</span>
+                  <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-faint" aria-hidden />
+                  <input
+                    value={q}
+                    onChange={(e) => setQ(e.target.value)}
+                    placeholder="Sheet, job or customer"
+                    className={cn(inputClass, "h-8 w-52 pl-8 text-[13px]")}
+                  />
+                </label>
+                <Segmented
+                  size="xs"
+                  label="Filter"
+                  value={filter}
+                  onChange={setFilter}
+                  options={[
+                    { key: "all", label: "All" },
+                    { key: "rush", label: "Rush" },
+                    { key: "risk", label: "Late or at risk" },
+                    { key: "revised", label: "Revised" },
+                  ]}
+                />
+                <Segmented
+                  size="xs"
+                  label="Status"
+                  value={status}
+                  onChange={setStatus}
+                  options={[
+                    { key: "any", label: "Any status" },
+                    { key: "review", label: `Ready for review (${counts.byState.review})` },
+                    { key: "working", label: `Claude working (${counts.byState.working})` },
+                    { key: "manual", label: `By hand (${counts.byState.manual})` },
+                  ]}
+                />
+              </div>
+            </Disclosure>
+          </div>
+        ) : null}
         {loading && !sheets ? (
           <TableSkeleton rows={4} />
         ) : error && !sheets ? (
@@ -268,8 +284,9 @@ export function DeskQueue() {
               )
             }
           >
-            Sheets appear here when a customer submits a job: first as &quot;Claude working&quot;, then &quot;Ready for review&quot;. Only sheets with
-            drywall or paint work come to the desk; the rest are never billed.
+            {workspace
+              ? "Submit a job as the customer. Its drywall and paint sheets come here, Claude takes them off, and you approve them."
+              : "Start a demo customer and submit a job. Its drywall and paint sheets come here for review."}
           </EmptyState>
         ) : rows.length === 0 ? (
           <EmptyState title="No sheets match these filters">
@@ -285,8 +302,6 @@ export function DeskQueue() {
                 <TH>Sheet</TH>
                 <TH>Customer and job</TH>
                 <TH className="text-right">Bills on approval</TH>
-                <TH>Late risk</TH>
-                <TH>Status</TH>
                 <TH className="w-px">
                   <span className="sr-only">Open</span>
                 </TH>
@@ -302,7 +317,7 @@ export function DeskQueue() {
                   <Fragment key={s.id}>
                   {newGroup ? (
                     <tr className="border-t border-line bg-sunken/70">
-                      <td colSpan={7} className="px-5 py-1.5 text-[12px] font-medium text-ink-2">
+                      <td colSpan={5} className="px-5 py-1.5 text-[12px] font-medium text-ink-2">
                         {STATE_TITLE[group]} · {rows.filter((r) => deskState(r) === group).length}
                       </td>
                     </tr>
@@ -317,6 +332,11 @@ export function DeskQueue() {
                     <TD>
                       <Countdown at={s.dueAt} className="text-[13px]" showIcon />
                       <div className="mt-0.5 text-[12px] text-muted">{dateTime(s.dueAt)}</div>
+                      {st === "late" || st === "soon" ? (
+                        <div className="mt-1">
+                          <RiskChip state={st} now={now} dueAt={s.dueAt} />
+                        </div>
+                      ) : null}
                     </TD>
                     <TD>
                       <div className="flex items-center gap-3">
@@ -347,12 +367,6 @@ export function DeskQueue() {
                       </div>
                     </TD>
                     <TD>
-                      <RiskChip state={st} now={now} dueAt={s.dueAt} />
-                    </TD>
-                    <TD>
-                      <SheetStatusChip sheet={s} />
-                    </TD>
-                    <TD>
                       <ButtonLink href={href} size="sm" variant={group === "review" ? "primary" : "secondary"}>
                         {group === "review" ? "Review" : group === "working" ? "Watch" : s.status === "in_progress" ? "Continue" : "Open"}
                         <ChevronRight className="size-3.5" aria-hidden />
@@ -367,59 +381,62 @@ export function DeskQueue() {
         )}
       </Card>
 
-      <Card className="mt-6">
-        <CardHeader
-          title="Delivered recently"
-          description={recent.length ? `${recentOnTime} of ${plural(recent.length, "sheet")} on time` : "Delivered sheets show here with what was billed or credited."}
-        />
-        {recent.length === 0 ? (
-          <p className="px-5 py-6 text-[13px] text-muted">{loading ? "Loading" : "No deliveries yet."}</p>
-        ) : (
-          <Table>
-            <THead>
-              <tr>
-                <TH>Delivered</TH>
-                <TH>Sheet</TH>
-                <TH>Customer and job</TH>
-                <TH>Timing</TH>
-                <TH className="text-right">Billed</TH>
-              </tr>
-            </THead>
-            <tbody>
-              {recent.map((s) => (
-                <TR key={s.id} className="hover:bg-sunken/60">
-                  <TD className="text-[13px] whitespace-nowrap text-ink-2">{dateTime(s.deliveredAt)}</TD>
-                  <TD>
-                    <Link href={`/desk/sheets/${s.id}`} className="font-mono text-[13px] font-semibold text-ink hover:text-accent">
-                      {sheetLabel(s)}
-                    </Link>
-                    <div className="max-w-[240px] truncate text-[12px] text-muted">{s.title ?? "Untitled sheet"}</div>
-                  </TD>
-                  <TD>
-                    <div className="text-[13px] text-ink">{s.companyName}</div>
-                    <div className="max-w-[220px] truncate text-[12px] text-muted">{s.jobName}</div>
-                  </TD>
-                  <TD>
-                    {s.late ? (
-                      <Chip tone="warn" dot title="Delivered after the promised time; the charge was credited back.">
-                        Late · credited
-                      </Chip>
-                    ) : (
-                      <Chip tone="ok" dot>
-                        On time
-                      </Chip>
-                    )}
-                  </TD>
-                  <TD className="text-right">
-                    <div className="font-mono text-[13px] tabular">{s.billedMeter ? money(s.priceCents) : money(0)}</div>
-                    <div className="text-[11px] text-muted">{s.billedMeter ? meterLabel(s.billedMeter) : "Not billed"}</div>
-                  </TD>
-                </TR>
-              ))}
-            </tbody>
-          </Table>
-        )}
-      </Card>
+      <Disclosure
+        bare
+        className="mt-6"
+        summary="Delivered recently"
+        hint={recent.length ? `${recentOnTime} of ${plural(recent.length, "sheet")} on time` : "none yet"}
+      >
+        <Card>
+          {recent.length === 0 ? (
+            <p className="px-5 py-6 text-[13px] text-muted">{loading ? "Loading" : "No deliveries yet."}</p>
+          ) : (
+            <Table>
+              <THead>
+                <tr>
+                  <TH>Delivered</TH>
+                  <TH>Sheet</TH>
+                  <TH>Customer and job</TH>
+                  <TH>Timing</TH>
+                  <TH className="text-right">Billed</TH>
+                </tr>
+              </THead>
+              <tbody>
+                {recent.map((s) => (
+                  <TR key={s.id} className="hover:bg-sunken/60">
+                    <TD className="text-[13px] whitespace-nowrap text-ink-2">{dateTime(s.deliveredAt)}</TD>
+                    <TD>
+                      <Link href={`/desk/sheets/${s.id}`} className="font-mono text-[13px] font-semibold text-ink hover:text-accent">
+                        {sheetLabel(s)}
+                      </Link>
+                      <div className="max-w-[240px] truncate text-[12px] text-muted">{s.title ?? "Untitled sheet"}</div>
+                    </TD>
+                    <TD>
+                      <div className="text-[13px] text-ink">{s.companyName}</div>
+                      <div className="max-w-[220px] truncate text-[12px] text-muted">{s.jobName}</div>
+                    </TD>
+                    <TD>
+                      {s.late ? (
+                        <Chip tone="warn" dot title="Delivered after the promised time; the charge was credited back.">
+                          Late · credited
+                        </Chip>
+                      ) : (
+                        <Chip tone="ok" dot>
+                          On time
+                        </Chip>
+                      )}
+                    </TD>
+                    <TD className="text-right">
+                      <div className="font-mono text-[13px] tabular">{s.billedMeter ? money(s.priceCents) : money(0)}</div>
+                      <div className="text-[11px] text-muted">{s.billedMeter ? meterLabel(s.billedMeter) : "Not billed"}</div>
+                    </TD>
+                  </TR>
+                ))}
+              </tbody>
+            </Table>
+          )}
+        </Card>
+      </Disclosure>
     </>
   );
 }
