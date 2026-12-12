@@ -1,6 +1,6 @@
 # Build status (lead's handoff note)
 
-Last updated: 11 Dec 2026, evening IST.
+Last updated: 12 Dec 2026 morning IST. Repo: https://github.com/RudraO2/sheetline (Vercel project sheetline, team rudrao2s-projects).
 
 ## Done
 - Idea locked as Sheetline (refined takeoffs). Spec: `docs/SPEC.md`.
