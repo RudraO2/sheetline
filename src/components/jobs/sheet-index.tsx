@@ -5,7 +5,7 @@ import type { JobDetailView, SheetView } from "@/lib/types";
 import { ApiError, errorMessage, patchSheet, startPackCheckout, submitJob } from "@/lib/client/api";
 import { revalidate, revalidatePrefix } from "@/lib/client/use-get";
 import { useBilling } from "@/lib/client/hooks";
-import { disciplineLabel, getDisplayCurrency, money, plural, displayRates } from "@/lib/client/format";
+import { disciplineLabel, getDisplayCurrency, money, plural, displayRates, boardWord } from "@/lib/client/format";
 import { PACK_SHEETS, unitPriceCents } from "@/lib/domain/pricing";
 import { cn } from "@/lib/client/cn";
 import { Card, CardHeader } from "@/components/ui/card";
@@ -53,7 +53,7 @@ export function SheetIndexTable({
           <TH>Title</TH>
           <TH>Rev</TH>
           <TH>Discipline</TH>
-          <TH>Drywall or paint</TH>
+          <TH>{boardWord().replace(/^./, (c) => c.toUpperCase())} or paint</TH>
           <TH className="text-right">Price</TH>
         </tr>
       </THead>
@@ -66,7 +66,7 @@ export function SheetIndexTable({
               <TD className="min-w-[220px]">
                 <span className="line-clamp-2 font-medium text-ink">{s.title ?? <span className="text-muted">No title found</span>}</span>
                 <span className={cn("mt-0.5 block text-[12.5px] leading-snug", s.tradeRelevant ? "text-ink-2" : "text-muted")}>
-                  {s.relevanceReason ?? (s.tradeRelevant ? "Has drywall or paint scope." : "No drywall or paint scope.")}
+                  {s.relevanceReason ?? (s.tradeRelevant ? `Has ${boardWord()} or paint scope.` : `No ${boardWord()} or paint scope.`)}
                 </span>
               </TD>
               <TD className="font-mono tabular">{s.revision || "0"}</TD>
@@ -210,12 +210,12 @@ export function SheetIndexReview({ job, onSubmitted }: { job: JobDetailView; onS
       <Card>
         <CardHeader
           title="Sheet index"
-          description={`${plural(sheets.length, "sheet")} read from the title blocks. ${relevant.length} matter for drywall or paint; ${notBilled} cost nothing.`}
+          description={`${plural(sheets.length, "sheet")} read from the title blocks. ${relevant.length} matter for ${boardWord()} or paint; ${notBilled} cost nothing.`}
         />
         {readByRules ? (
           <div className="border-b border-line px-5 py-3">
             <Notice tone="warn" title="Read by rules; AI unavailable right now">
-              Sheet numbers, titles and the drywall or paint call come from the title block text and sheet-number rules. Check the
+              Sheet numbers, titles and the {boardWord()} or paint call come from the title block text and sheet-number rules. Check the
               Yes and No column before you submit.
             </Notice>
           </div>
@@ -229,7 +229,7 @@ export function SheetIndexReview({ job, onSubmitted }: { job: JobDetailView; onS
         />
         {!submitted ? (
           <p className="border-t border-line px-5 py-3 text-[12px] text-muted">
-            The drywall and paint column is our first read of each title block. Skip a sheet you will not bid, or add one we left out; the estimate updates.
+            The {boardWord()} and paint column is our first read of each title block. Skip a sheet you will not bid, or add one we left out; the estimate updates.
           </p>
         ) : null}
       </Card>
@@ -253,7 +253,7 @@ export function SheetIndexReview({ job, onSubmitted }: { job: JobDetailView; onS
             </div>
           ) : null}
           <div className="flex justify-between gap-3 text-muted">
-            <span>{plural(notBilled, "sheet")} outside drywall and paint</span>
+            <span>{plural(notBilled, "sheet")} outside {boardWord()} and paint</span>
             <span className="font-mono tabular">{money(0)}</span>
           </div>
           <div className="flex justify-between gap-3 border-t border-line pt-2.5 text-[14px] font-semibold text-ink">
@@ -284,7 +284,7 @@ export function SheetIndexReview({ job, onSubmitted }: { job: JobDetailView; onS
             </Button>
           )}
           {relevant.length === 0 && !submitted ? (
-            <p className="text-[12px] text-muted">No sheet in this set has drywall or paint scope, so there is nothing to take off.</p>
+            <p className="text-[12px] text-muted">No sheet in this set has {boardWord()} or paint scope, so there is nothing to take off.</p>
           ) : null}
           {error ? <Notice tone="bad">{error}</Notice> : null}
         </div>

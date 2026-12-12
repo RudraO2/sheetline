@@ -5,7 +5,7 @@ import { useParams } from "next/navigation";
 import { ArrowLeft, MapPin } from "lucide-react";
 import type { JobDetailView } from "@/lib/types";
 import { useJob } from "@/lib/client/hooks";
-import { dateTime, money, plural } from "@/lib/client/format";
+import { dateTime, money, plural, boardWord } from "@/lib/client/format";
 import { missingWork, newRepairCtx, REPAIR_STEPS, runRepair } from "@/lib/client/pipeline";
 import { useAnyRunActive, useStepRun } from "@/lib/client/use-step-run";
 import { revalidate } from "@/lib/client/use-get";
@@ -111,7 +111,7 @@ function Header({ job }: { job: JobDetailView }) {
       </div>
       <Card className="mt-5 grid grid-cols-2 gap-px overflow-hidden bg-line md:grid-cols-4">
         <div className="bg-surface px-5 py-4">
-          <Stat label="Sheets for drywall and paint" value={`${relevant} / ${job.sheetCounts.total}`} hint="The rest cost nothing" />
+          <Stat label={`Sheets for ${boardWord()} and paint`} value={`${relevant} / ${job.sheetCounts.total}`} hint="The rest cost nothing" />
         </div>
         <div className="bg-surface px-5 py-4">
           <Stat label="Delivered" value={`${job.sheetCounts.delivered} / ${relevant}`} hint="Billed on delivery" />

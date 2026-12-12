@@ -12,6 +12,14 @@ export function setDisplayCurrency(c: string | null | undefined) {
 }
 export const getDisplayCurrency = () => displayCurrency;
 
+// The trade word for the board in the workspace's country: "drywall" (US, Canada), "plasterboard" (UK, Ireland,
+// Australia, New Zealand). Set with the currency when the workspace loads.
+let displayBoard = "drywall";
+export function setDisplayBoard(word: string | null | undefined) {
+  if (typeof window !== "undefined" && word) displayBoard = word;
+}
+export const boardWord = () => displayBoard;
+
 /** The rate card in the workspace's currency (or the one given). */
 export const displayRates = (currency?: string | null) => rateCard(currency ?? displayCurrency);
 

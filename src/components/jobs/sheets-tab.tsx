@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, Download, ExternalLink, ImageOff, X } from "lucide-react";
 import type { JobDetailView, SheetView } from "@/lib/types";
 import { csvName, downloadText, quantitiesCsv } from "@/lib/client/csv";
-import { dateTime, disciplineLabel, money, plural, qty, sheetLabel, spanLabel } from "@/lib/client/format";
+import { dateTime, disciplineLabel, money, plural, qty, sheetLabel, spanLabel, boardWord } from "@/lib/client/format";
 import { cn } from "@/lib/client/cn";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -147,7 +147,7 @@ function SheetCard({ sheet, onOpen }: { sheet: SheetView; onOpen: (s: SheetView)
         ) : (
           <div className="flex h-full flex-col items-center justify-center gap-1 px-4 text-center">
             <ImageOff className="size-4 text-faint" aria-hidden />
-            <span className="text-[12px] text-muted">{sheet.tradeRelevant ? "Drawing not rendered yet" : "Not rendered: no drywall or paint scope"}</span>
+            <span className="text-[12px] text-muted">{sheet.tradeRelevant ? "Drawing not rendered yet" : `Not rendered: no ${boardWord()} or paint scope`}</span>
           </div>
         )}
         {sheet.kind === "revised" || sheet.kind === "added" ? (
@@ -224,7 +224,7 @@ function SheetDialog({ sheet, onClose }: { sheet: SheetView | null; onClose: () 
                 </>
               ) : (
                 <EmptyState title="No drawing stored for this sheet">
-                  {sheet.tradeRelevant ? "It has not been rendered yet." : "Sheets outside drywall and paint are not rendered."}
+                  {sheet.tradeRelevant ? "It has not been rendered yet." : `Sheets outside ${boardWord()} and paint are not rendered.`}
                 </EmptyState>
               )}
             </div>
