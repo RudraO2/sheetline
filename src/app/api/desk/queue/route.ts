@@ -6,11 +6,16 @@ import { ok, route } from "@/lib/domain/http";
 import { currentWorkspaceId } from "@/lib/session";
 import { deskQueue } from "@/lib/db/sheets";
 import { getWorkspace } from "@/lib/db/workspaces";
+import { kickWorkspaceTakeoffs } from "@/lib/db/auto-takeoff";
+
+// The desk polls this; each poll restarts any automatic takeoff that should be running and is not.
+export const maxDuration = 300;
 
 export const GET = route(async (req) => {
   const wanted = req.nextUrl.searchParams.get("scope");
   const ws = wanted === "all" ? null : await getWorkspace(await currentWorkspaceId());
   const scope = ws ? "mine" : "all";
+  await kickWorkspaceTakeoffs(ws?.id ?? null);
   const { sheets, recent } = await deskQueue(ws?.id ?? null);
   return ok({ sheets, recent, scope });
 });

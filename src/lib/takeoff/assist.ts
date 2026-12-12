@@ -445,3 +445,54 @@ export function where(it: TextItem, page: PageText): string {
   const c = fracCenter(it, page);
   return `${c.fy < 0.33 ? "upper" : c.fy > 0.66 ? "lower" : "middle"} ${c.fx < 0.33 ? "left" : c.fx > 0.66 ? "right" : "center"}`;
 }
+
+// ---------- merging suggestions from Claude and from the text rules ----------
+
+const STOP = new Set(["the", "and", "of", "a", "an", "to", "on", "in", "at", "for", "with", "each", "both", "all", "per", "sheet", "existing", "new"]);
+const words = (s: string) =>
+  new Set(
+    s
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, " ")
+      .split(" ")
+      .map((w) => (w.length > 3 && w.endsWith("s") ? w.slice(0, -1) : w))
+      .filter((w) => w.length > 1 && !STOP.has(w)),
+  );
+
+/** Share of the smaller line's words that the other line also has. */
+function overlap(a: string, b: string) {
+  const A = words(a);
+  const B = words(b);
+  if (!A.size || !B.size) return 0;
+  let n = 0;
+  for (const w of A) if (B.has(w)) n++;
+  return n / Math.min(A.size, B.size);
+}
+
+export const NOTES_ITEM = "Notes for the estimator";
+
+/**
+ * One list from Claude's lines and the text-rule lines: when both describe the same item in the same unit (e.g. both
+ * say "Patch existing walls"), the first one (Claude's) stays and says the sheet text agrees. Notes lines are moved to
+ * the end and never count as quantities.
+ */
+export function mergeSuggestions(list: TakeoffSuggestion[]): TakeoffSuggestion[] {
+  const out: TakeoffSuggestion[] = [];
+  const notes: TakeoffSuggestion[] = [];
+  for (const s of list) {
+    if (s.item === NOTES_ITEM) {
+      notes.push(s);
+      continue;
+    }
+    const twin = out.find((o) => o.unit === s.unit && overlap(o.item, s.item) >= 0.6);
+    if (!twin) {
+      out.push(s);
+      continue;
+    }
+    if (twin.qty == null && s.qty != null) twin.qty = s.qty;
+    const agree = twin.qty != null && s.qty != null && Math.abs(twin.qty - s.qty) < 0.01;
+    const extra = s.basis.replace(/^Seen on the drawing by Claude:\s*/, "");
+    if (!twin.basis.includes(extra)) twin.basis = `${twin.basis} Also from the sheet text${agree ? " (same number)" : s.qty != null ? ` (${s.qty} ${s.unit})` : ""}: ${extra}`;
+  }
+  return [...out, ...notes];
+}

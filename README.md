@@ -1,6 +1,8 @@
 # Sheetline
 
-**Drywall takeoffs from India, billed only for sheets that changed.**
+**Drywall takeoffs by Claude, checked by people, billed only for sheets that changed.**
+
+Claude Sonnet 5.5 does the takeoff; an estimator in India proofreads every sheet before you are billed.
 
 Live demo: **https://sheetline-app.vercel.app** (Stripe sandbox, test cards only).
 
@@ -15,8 +17,10 @@ Then the architect issues an addendum, often days before bid day. The sub pays a
 ## What Sheetline does
 
 - **Reads the plan set.** The browser reads every sheet's number, title and revision from the title block. Rules and Gemini decide which sheets matter for drywall and paint. Structural, MEP, civil and cover sheets cost $0.
-- **Estimators in India do the takeoff.** The estimator desk has length, area and count tools that use the sheet's own scale and a drywall and paint calculator. Claude Sonnet 5.5 looks at the drawing image and counts doors, rooms, wall types and openings, cross-checked against facts read from the PDF text layer (door schedule, tags, notes). It flags where the two disagree and never invents lengths. A person checks every quantity.
-- **Delivery is the billable moment.** When the estimator delivers a checked sheet, one Stripe meter event is sent. Its identifier is built from job, sheet, revision and meter, so a retry can never bill a sheet twice.
+- **Claude Sonnet 5.5 does the takeoff, automatically.** When a job is submitted (or a sheet's drawing arrives after submit, including replaced and added sheets from addenda), the server runs Claude Sonnet 5.5 on the sheet image plus facts read from the PDF text layer (door schedule, tags, wall types, notes). It counts doors, frames and rooms, measures linear feet of each partition type and square feet, and the drywall and paint calculator turns those into boards, studs, track and paint gallons, using the wall height on the sheet or a stated 10 ft default. Each line says how it was counted or measured. It runs in the background, once per sheet revision.
+- **An estimator in India proofreads every sheet.** The sheet lands at the estimator desk as **Ready for review** with Claude's quantities already in the table, next to the drawing and the desk's length, area and count tools (using the sheet's own scale). The reviewer checks each line, fixes what is wrong and clicks **Approve and deliver**. Lines show whether Claude produced them or the reviewer edited them, and an edited line keeps Claude's original number. If Claude fails on a sheet, the error is shown, the desk can retry, and the sheet can still be taken off by hand.
+- **Approval is the billable moment.** Only when a person approves and delivers a sheet is one Stripe meter event sent. Its identifier is built from job, sheet, revision and meter, so a retry can never bill a sheet twice.
+- **The customer watches it happen.** The job page shows each sheet move from Claude working to Ready for review to Delivered, with turnaround from real timestamps, and delivered quantities marked "Taken off by Claude Sonnet 5.5, approved by our estimating desk".
 - **Addenda bill only replaced sheets.** Sheetline reads the addendum letter, quotes the architect's own words ("Sheet AE101 ... DELETE and REPLACE"), diffs old and new drawings pixel by pixel, and outlines what moved. The bill is the replaced, trade-relevant sheets at $3 each. A spec-only addendum is $0.
 - **Late is free.** A sheet delivered after its promised time is credited back automatically.
 
@@ -57,8 +61,8 @@ Tested on public bid documents from the State of Maine Bureau of General Service
 1. Open https://sheetline-app.vercel.app and click **Try it as Lone Star Drywall**. You get a fresh Stripe sandbox customer on its own test clock.
 2. Accept the rate card, then save a card in Stripe Checkout: `4242 4242 4242 4242`, any future date, any CVC, a US address.
 3. **New job** → use the Maine 3843 sample set → see the sheet index and estimate → submit.
-4. **Estimator desk** → open a sheet → measure, use suggestions → **Deliver sheet**. A meter event lands in Stripe.
-5. On the job page, add **Addendum 1** ($6: AE101 and AE501 replaced) and **Addendum 3** ($0: specs only).
+4. Open the **Estimator desk**. The sheets show **Claude working**, then **Ready for review**. Open one, check or edit a line against the drawing, click **Approve and deliver**. A meter event lands in Stripe.
+5. On the job page, add **Addendum 1** ($6: AE101 and AE501 replaced) and submit it: Claude takes off the replaced sheets automatically and they return to the desk for review. Add **Addendum 3** ($0: specs only).
 6. **Billing** shows usage, credits and the bill so far. **Demo console** → **Close the month**: the invoice finalizes with credits applied and is paid. To see Prepaid turn into Trusted, buy the 50-sheet pack before closing the month.
 
 ## How it is built
@@ -66,7 +70,7 @@ Tested on public bid documents from the State of Maine Bureau of General Service
 - Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4, deployed on Vercel (Mumbai region).
 - Supabase Postgres and Storage (server-only access, row level security on, no public policies).
 - Stripe Node SDK, API version `2026-11-18.endive`, sandbox.
-- PDF reading, rendering and diffing run in the browser with pdf.js. Claude Sonnet 5.5 (adaptive thinking, structured output) counts takeoff items on the drawing image; Gemini reads title blocks, addendum letters and drawing changes. Every AI step falls back to deterministic rules, so the product keeps working when the model is slow or out of quota.
+- PDF reading, rendering and diffing run in the browser with pdf.js. Claude Sonnet 5.5 (adaptive thinking, structured output) does the takeoff on the drawing image on the server, in the background after the response (Next.js `after()`), guarded so each sheet revision runs once; Gemini reads title blocks, addendum letters and drawing changes. Every AI step falls back to something that still works: if the takeoff fails, the sheet stays reviewable and the desk takes it off by hand or retries.
 
 Code map: `src/lib/stripe` (billing, sync, webhooks), `src/lib/db` and `src/lib/domain` (jobs, sheets, delivery, bill lines), `src/lib/pdf` and `src/lib/ai` (drawing engine), `src/lib/takeoff` (scales and drywall math), `src/app` (pages and API routes). Details: `docs/SPEC.md`, `docs/stripe.md`, `docs/engine.md`.
 

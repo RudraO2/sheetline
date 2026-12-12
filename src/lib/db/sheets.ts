@@ -6,11 +6,12 @@ import { defaultDeps, type Deps } from "./deps";
 import { refreshJobStatus } from "./jobs";
 import { assertOwnPath, downloadBase64, planFileUrl, signPaths } from "./storage";
 import { usedThisPeriod } from "./usage";
-import { selectAll, toSheetView, type DeskSheetViewX, type SheetViewX } from "./views";
+import { QTY_COLS, selectAll, toSheetView, type DeskSheetViewX, type SheetViewX } from "./views";
 import { SHEET_COLS, type JobRow, type QuantityRow, type SheetRow, type StoredChange, type WorkspaceRow } from "./rows";
 import type { AddendumParse, TakeoffSuggestion } from "../types";
 import { REVISED_SHEET_CENTS, unitPriceCents } from "../domain/pricing";
 import { describeChange } from "../domain/sheet-index";
+import { OPEN_STATUSES, isOpenStatus } from "../domain/jobs";
 import { HttpError, errorText, notFound, withTimeout } from "../domain/util";
 
 type SetInfo = { kind: "base" | "addendum"; seq: number; narrative: AddendumParse | null; file_path: string | null };
@@ -35,7 +36,7 @@ export async function getOwnSheet(ws: WorkspaceRow, sheetId: string): Promise<Sh
 
 async function quantitiesOf(sheetIds: string[]) {
   if (!sheetIds.length) return new Map<string, QuantityRow[]>();
-  const { data } = await db().from("quantities").select("sheet_id, item, unit, qty, source, created_at").in("sheet_id", sheetIds).order("created_at");
+  const { data } = await db().from("quantities").select(QTY_COLS).in("sheet_id", sheetIds).order("created_at").order("id");
   const m = new Map<string, QuantityRow[]>();
   for (const q of (data ?? []) as QuantityRow[]) m.set(q.sheet_id, [...(m.get(q.sheet_id) ?? []), q]);
   return m;
@@ -43,7 +44,7 @@ async function quantitiesOf(sheetIds: string[]) {
 
 /** Estimated price shown on a pending sheet: $3 for a revised sheet, else the next tier price this period. */
 function pendingUnitPrice(s: SheetRow, used: number) {
-  if (!(s.trade_relevant && (s.status === "queued" || s.status === "in_progress"))) return null;
+  if (!(s.trade_relevant && isOpenStatus(s.status))) return null;
   return s.kind === "revised" ? REVISED_SHEET_CENTS : unitPriceCents("sheets_taken_off", used);
 }
 
@@ -82,7 +83,8 @@ async function toDeskViews(rows: SheetCtx[], withQuantities = false): Promise<De
 }
 
 /**
- * Desk queue: trade-relevant sheets the customer submitted that are queued or in progress, soonest due first.
+ * Desk queue: trade-relevant sheets the customer submitted that are queued (Claude working), in progress or waiting
+ * for review, soonest due first.
  * workspaceId limits it to one customer (the demo visitor's own work); null shows every customer.
  * recent: the last sheets delivered, newest first.
  */
@@ -96,7 +98,7 @@ export async function deskQueue(workspaceId: string | null, opts: { recent?: num
     selectAll<SheetCtx>((a, b) =>
       base()
         .eq("trade_relevant", true)
-        .in("status", ["queued", "in_progress"])
+        .in("status", OPEN_STATUSES)
         .not("due_at", "is", null)
         .order("due_at", { ascending: true })
         .order("page_index", { ascending: true })
@@ -141,7 +143,7 @@ export async function deskSheetDetail(sheetId: string) {
   };
 }
 
-/** Estimator opens a sheet: queued -> in_progress. Idempotent. */
+/** Estimator opens a sheet: queued -> in_progress (a sheet Claude already took off stays in `review`). Idempotent. */
 export async function startSheet(sheetId: string) {
   const s = await getSheetCtx(sheetId);
   if (!s.trade_relevant || s.status === "excluded") throw new HttpError(409, "This sheet has no drywall or paint work, so it is not in the queue.", { code: "not_billable" });
@@ -239,7 +241,7 @@ export async function registerChange(ws: WorkspaceRow, sheetId: string, inputRaw
   };
   const patch: Partial<SheetRow> = { change };
   if (s.trade_relevant) {
-    if (!input.visiblyChanged && (s.status === "queued" || s.status === "in_progress")) patch.status = "unchanged";
+    if (!input.visiblyChanged && isOpenStatus(s.status)) patch.status = "unchanged";
     if (input.visiblyChanged && s.status === "unchanged") patch.status = "queued";
   }
   const { error } = await db().from("sheets").update(patch).eq("id", sheetId);

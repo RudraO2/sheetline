@@ -200,7 +200,7 @@ async function parseAddendum(pages: PageText[], index: SheetIndexEntry[], cached
   }
 }
 
-type SheetInsert = Omit<SheetRow, "id" | "created_at" | "updated_at" | "change" | "image_path" | "thumb_path" | "due_at" | "delivered_at" | "late" | "billed_meter" | "price_cents" | "submitted_at"> & {
+type SheetInsert = Omit<SheetRow, "id" | "created_at" | "updated_at" | "change" | "image_path" | "thumb_path" | "due_at" | "delivered_at" | "late" | "billed_meter" | "price_cents" | "submitted_at" | "ai_status" | "ai_started_at" | "ai_finished_at" | "ai_error" | "ai_model" | "ai_attempts" | "ai_summary"> & {
   page_text: PageText;
 };
 

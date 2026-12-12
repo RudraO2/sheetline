@@ -9,6 +9,7 @@ import { HttpError, notFound, ok, readJson, route } from "@/lib/domain/http";
 import { db } from "@/lib/db/client";
 import { takeoffAssistDetailed } from "@/lib/ai";
 import { claudeVisionAvailable, claudeVisionTakeoff } from "@/lib/ai/claude";
+import { mergeSuggestions, NOTES_ITEM } from "@/lib/takeoff/assist";
 import type { PageText, SheetIndexEntry, TakeoffSuggestion } from "@/lib/types";
 
 export const maxDuration = 120;
@@ -84,10 +85,10 @@ async function compute(row: SheetRow & { page_text: PageText }): Promise<StoredA
       const buf = Buffer.from(await img.arrayBuffer());
       if (buf.length > 3_700_000) throw new Error("sheet image is too large to send");
       const v = await claudeVisionTakeoff({ pngBase64: buf.toString("base64"), sheet, textFacts: r.value });
-      suggestions = [...v.suggestions, ...r.value];
+      suggestions = mergeSuggestions([...v.suggestions, ...r.value]);
       source = "ai";
       model = r.source === "ai" && r.model ? `${v.model} + ${r.model}` : v.model;
-      if (v.notes.length) suggestions.push({ item: "Notes for the estimator", unit: "EA", qty: null, basis: v.notes.join(" "), confidence: "medium" });
+      if (v.notes.length) suggestions.push({ item: NOTES_ITEM, unit: "EA", qty: null, basis: v.notes.join(" "), confidence: "medium" });
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       console.warn("[engine] Claude vision takeoff failed:", msg);

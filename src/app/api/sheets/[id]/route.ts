@@ -6,9 +6,14 @@
 import { z } from "zod";
 import { idParam, ok, readJson, route, sessionWorkspace, type IdContext } from "@/lib/domain/http";
 import { deskSheetDetail, setRelevance } from "@/lib/db/sheets";
+import { scheduleTakeoffs } from "@/lib/db/auto-takeoff";
+
+// The review page polls this while Claude works on the sheet; a poll restarts a run that should be going and is not.
+export const maxDuration = 300;
 
 export const GET = route(async (_req, ctx: IdContext) => {
   const id = await idParam(ctx, "That sheet");
+  await scheduleTakeoffs([id]);
   return ok(await deskSheetDetail(id));
 });
 

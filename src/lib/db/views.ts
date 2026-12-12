@@ -4,9 +4,9 @@ import { db } from "./client";
 import { signPaths, planFileUrl } from "./storage";
 import { periodStart, usedThisPeriod } from "./usage";
 import { SET_COLS, SHEET_COLS, type CreditRow, type JobRow, type PlanSetRow, type QuantityRow, type SheetRow, type StoredChange, type UsageEventRow } from "./rows";
-import type { DeskSheetView, JobDetailView, JobView, SheetChange, SheetView } from "../types";
+import type { AiTakeoffView, DeskSheetView, JobDetailView, JobView, QuantityCalc, QuantityView, SheetChange, SheetView } from "../types";
 import { addendumNumber, buildBillLines, type BillLine, type BillSet } from "../domain/bill";
-import { DONE_STATUSES } from "../domain/jobs";
+import { DONE_STATUSES, isOpenStatus } from "../domain/jobs";
 import { RUSH_SHEET_CENTS } from "../domain/pricing";
 
 /** Fetch every row of a query in pages of 1000 (PostgREST caps a single response). */
@@ -41,7 +41,66 @@ export type SheetViewX = SheetView & {
 
 export type DeskSheetViewX = DeskSheetView & SheetViewX;
 
-type QtyLite = Pick<QuantityRow, "sheet_id" | "item" | "unit" | "qty" | "source">;
+type QtyLite = Pick<QuantityRow, "sheet_id" | "item" | "unit" | "qty" | "source"> & { meta?: Record<string, unknown> | null };
+
+/** Columns of quantities the views read (meta carries who produced the line and Claude's original value). */
+export const QTY_COLS = "sheet_id, item, unit, qty, source, meta, created_at";
+
+const str = (v: unknown) => (typeof v === "string" && v.trim() ? v : null);
+
+/** Quantity row -> view line: who produced it (Claude or the reviewer), its basis and Claude's original value. */
+export function toQuantityView(q: QtyLite): QuantityView {
+  const m = (q.meta ?? {}) as Record<string, unknown>;
+  const orig = m.original as { item?: unknown; unit?: unknown; qty?: unknown } | null | undefined;
+  const by = m.by === "claude" || m.by === "reviewer" ? m.by : q.source === "ai" ? "claude" : "reviewer";
+  const conf = m.confidence === "high" || m.confidence === "medium" || m.confidence === "low" ? m.confidence : null;
+  return {
+    item: q.item,
+    unit: q.unit,
+    qty: Number(q.qty),
+    source: q.source,
+    by,
+    edited: Boolean(m.edited),
+    basis: str(m.basis) ?? str(m.rule),
+    confidence: conf,
+    derived: Boolean(m.derived),
+    original:
+      orig && typeof orig === "object" && orig.qty !== undefined
+        ? { item: String(orig.item ?? q.item), unit: String(orig.unit ?? q.unit), qty: Number(orig.qty) }
+        : null,
+    model: str(m.model),
+    calc:
+      by === "claude"
+        ? {
+            category: str(m.category) ?? undefined,
+            partition: (m.partition as QuantityCalc["partition"]) ?? undefined,
+            derived: Boolean(m.derived),
+            derivedFrom: str(m.derivedFrom) ?? undefined,
+            calc: (str(m.calc) as QuantityCalc["calc"]) ?? undefined,
+            wallHeightFt: typeof m.wallHeightFt === "number" ? m.wallHeightFt : undefined,
+          }
+        : null,
+  };
+}
+
+/** The automatic takeoff state of a sheet, for sheets that are (or were) at the desk. */
+export function toAiView(s: SheetRow): AiTakeoffView | null {
+  if (!s.trade_relevant || s.kind === "narrative") return null;
+  if (!s.due_at && !s.ai_status) return null;
+  const sum = s.ai_summary;
+  const status: AiTakeoffView["status"] = s.ai_status ?? "waiting";
+  return {
+    status,
+    model: s.ai_model,
+    startedAt: s.ai_started_at,
+    finishedAt: s.ai_finished_at,
+    error: s.ai_error,
+    attempts: Number(s.ai_attempts) || 0,
+    wallHeightFt: sum?.wallHeightFt ?? null,
+    wallHeightBasis: sum?.wallHeightBasis ?? null,
+    notes: Array.isArray(sum?.notes) ? sum!.notes : [],
+  };
+}
 
 export function toSheetChange(c: StoredChange | null): SheetChange | null {
   if (!c || !Array.isArray(c.boxes)) return null;
@@ -65,7 +124,7 @@ export function toSheetView(
   },
 ): SheetViewX {
   const done = DONE_STATUSES.includes(s.status);
-  const pending = s.trade_relevant && (s.status === "queued" || s.status === "in_progress");
+  const pending = s.trade_relevant && isOpenStatus(s.status);
   const priceCents = done ? s.price_cents : pending ? ctx.pendingPrice ?? null : 0;
   return {
     id: s.id,
@@ -91,7 +150,8 @@ export function toSheetView(
     late: s.late,
     billedMeter: done ? s.billed_meter : null,
     priceCents,
-    quantities: ctx.quantities.map((q) => ({ item: q.item, unit: q.unit, qty: Number(q.qty), source: q.source })),
+    quantities: ctx.quantities.map(toQuantityView),
+    ai: toAiView(s),
     rush: s.rush,
     submittedAt: s.submitted_at,
     supersedesSheetId: s.supersedes_sheet_id,
@@ -179,7 +239,7 @@ export async function buildJobDetail(job: JobRow): Promise<JobDetailViewX> {
     loadJobData(job.workspace_id, [job.id]),
     usedThisPeriod(job.workspace_id, "sheets_taken_off", since),
     selectAll<QtyLite & { sheets: unknown }>((a, b) =>
-      db().from("quantities").select("sheet_id, item, unit, qty, source, created_at, sheets!inner(job_id)").eq("sheets.job_id", job.id).order("created_at").order("id").range(a, b),
+      db().from("quantities").select(`${QTY_COLS}, sheets!inner(job_id)`).eq("sheets.job_id", job.id).order("created_at").order("id").range(a, b),
     ),
   ]);
   const { sets, sheets, bill } = billFor(job, jd, used);
@@ -190,8 +250,10 @@ export async function buildJobDetail(job: JobRow): Promise<JobDetailViewX> {
     signPaths("renders", ordered.flatMap((s) => [s.image_path, s.thumb_path])),
     Promise.all(sets.map((s) => planFileUrl(s.file_path))),
   ]);
+  // The customer sees quantities only once a person approved the sheet (Claude's unreviewed numbers stay at the desk).
+  const doneIds = new Set(sheets.filter((s) => DONE_STATUSES.includes(s.status)).map((s) => s.id));
   const qBySheet = new Map<string, QtyLite[]>();
-  for (const q of qtys) qBySheet.set(q.sheet_id, [...(qBySheet.get(q.sheet_id) ?? []), q]);
+  for (const q of qtys) if (doneIds.has(q.sheet_id)) qBySheet.set(q.sheet_id, [...(qBySheet.get(q.sheet_id) ?? []), q]);
 
   const unsub = ordered.filter((s) => s.trade_relevant && s.status === "queued" && !s.due_at);
   const unsubCents = unsub.reduce((sum, s) => sum + (bill.pendingPrice.get(s.id) ?? 0) + (job.rush ? RUSH_SHEET_CENTS : 0), 0);

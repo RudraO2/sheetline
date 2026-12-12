@@ -125,7 +125,7 @@ function Header({ job }: { job: JobDetailView }) {
             value={money(jobBillTotal(job))}
             hint={
               jobBill(job).pendingCents
-                ? `${money(jobBill(job).pendingCents)} more when the desk delivers`
+                ? `${money(jobBill(job).pendingCents)} more when the desk approves`
                 : job.estimateCents != null
                   ? `Estimate was ${money(job.estimateCents)}`
                   : undefined
@@ -141,6 +141,9 @@ export function JobDetail() {
   const params = useParams<{ id: string }>();
   const id = params?.id ?? null;
   const { job, loading, error, refresh } = useJob(id, 8000);
+  // Faster while Claude works on a sheet, so progress moves within seconds.
+  const aiBusy = !!job?.sheets.some((s) => (s.status === "queued" || s.status === "in_progress") && s.dueAt && (s.ai?.status === "running" || s.ai?.status === "waiting"));
+  useJob(aiBusy ? id : null, 4000);
   const [tab, setTab] = useState<TabKey>("sheets");
 
   if (loading && !job)

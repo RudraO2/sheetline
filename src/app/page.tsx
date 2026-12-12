@@ -18,7 +18,7 @@ import {
 import { moneyShort } from "@/lib/client/format";
 
 export const metadata: Metadata = {
-  title: { absolute: "Sheetline: drywall takeoffs billed only for sheets that changed" },
+  title: { absolute: "Sheetline: drywall takeoffs by Claude, checked by people, billed per sheet" },
 };
 
 // Policy from docs/SPEC.md: the spending cap rises after this many paid invoices.
@@ -86,6 +86,25 @@ const BILL_STEPS = [
   },
 ];
 
+const TAKEOFF_STEPS = [
+  {
+    title: "Claude Sonnet 5.5 does the takeoff",
+    body: "As soon as you submit, Claude Sonnet 5.5 reads each drywall and paint sheet: the drawing image plus the door schedule, tags, wall types and notes from the PDF text. It counts doors, frames and rooms and measures linear feet of each partition type and square feet of board.",
+  },
+  {
+    title: "Materials worked out from the quantities",
+    body: "Boards, studs, track and paint gallons come from the measured walls and the wall height on the sheet. When the sheet gives no height, the takeoff uses 10 ft and says so on the line.",
+  },
+  {
+    title: "An estimator in India proofreads every sheet",
+    body: "Each sheet waits at our desk as Ready for review. An estimator checks every line against the drawing, corrects it with length, area and count tools, and clicks Approve and deliver. Only then are you billed.",
+  },
+  {
+    title: "You see who did what",
+    body: "Your job page shows each sheet move from Claude working to Ready for review to Delivered. Delivered lines say who took them off; a line the reviewer changed is marked, and Claude's first number is kept.",
+  },
+];
+
 const TRUST = [
   {
     title: "New customers prepay",
@@ -120,6 +139,9 @@ export default function Landing() {
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-5">
           <Wordmark />
           <nav aria-label="Sections" className="hidden items-center gap-6 text-[14px] text-muted md:flex">
+            <a className="hover:text-ink" href="#takeoff">
+              How a sheet is done
+            </a>
             <a className="hover:text-ink" href="#bill">
               How the bill works
             </a>
@@ -145,12 +167,12 @@ export default function Landing() {
             <div>
               <p className="text-[14px] font-medium text-accent">Takeoffs for drywall and paint subcontractors</p>
               <h1 className="mt-3 text-[38px] leading-[1.06] font-semibold tracking-[-0.02em] text-ink md:text-[52px]">
-                Drywall takeoffs from India, billed only for sheets that changed.
+                Drywall takeoffs by Claude, checked by people, billed only for sheets that changed.
               </h1>
               <p className="mt-5 max-w-xl text-[17px] leading-relaxed text-ink-2">
-                Upload a plan set. We read each sheet&apos;s number, title and revision from its title block, price only the sheets that
-                matter for drywall and paint, and our estimating desk in India sends quantities back sheet by sheet. When the architect
-                issues an addendum, you pay for the sheets the architect replaced. Nothing else.
+                Upload a plan set. We read each sheet&apos;s number, title and revision from its title block and price only the sheets that
+                matter for drywall and paint. Claude Sonnet 5.5 does the takeoff; an estimator in India proofreads every sheet before you
+                are billed. When the architect issues an addendum, you pay for the sheets the architect replaced. Nothing else.
               </p>
               <div className="mt-8 flex flex-wrap gap-3">
                 <ButtonA href="/start" variant="primary" size="lg" icon={null}>
@@ -170,7 +192,25 @@ export default function Landing() {
           </div>
         </section>
 
-        <section id="bill" className="scroll-mt-16 border-b border-line">
+        <section id="takeoff" className="scroll-mt-16 border-b border-line">
+          <div className="mx-auto max-w-6xl px-5 py-16">
+            <h2 className="text-[28px] font-semibold tracking-tight text-ink">How a sheet is done</h2>
+            <p className="mt-2 max-w-2xl text-[16px] text-ink-2">
+              The model does the counting and measuring. A person signs off on every number. Billing waits for the person.
+            </p>
+            <ol className="mt-10 grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-4">
+              {TAKEOFF_STEPS.map((s, i) => (
+                <li key={s.title} className="border-t-2 border-ink pt-4">
+                  <span className="font-mono text-[12px] text-muted">0{i + 1}</span>
+                  <h3 className="mt-1 text-[16px] font-semibold text-ink">{s.title}</h3>
+                  <p className="mt-2 text-[14px] leading-relaxed text-ink-2">{s.body}</p>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </section>
+
+        <section id="bill" className="scroll-mt-16 border-b border-line bg-canvas">
           <div className="mx-auto max-w-6xl px-5 py-16">
             <h2 className="text-[28px] font-semibold tracking-tight text-ink">How the bill works</h2>
             <p className="mt-2 max-w-2xl text-[16px] text-ink-2">
@@ -202,7 +242,7 @@ export default function Landing() {
           </div>
         </section>
 
-        <section id="prices" className="scroll-mt-16 border-b border-line bg-canvas">
+        <section id="prices" className="scroll-mt-16 border-b border-line">
           <div className="mx-auto max-w-6xl px-5 py-16">
             <h2 className="text-[28px] font-semibold tracking-tight text-ink">Prices</h2>
             <p className="mt-2 max-w-2xl text-[16px] text-ink-2">
@@ -241,7 +281,7 @@ export default function Landing() {
           </div>
         </section>
 
-        <section id="trust" className="scroll-mt-16 border-b border-line">
+        <section id="trust" className="scroll-mt-16 border-b border-line bg-canvas">
           <div className="mx-auto max-w-6xl px-5 py-16">
             <h2 className="text-[28px] font-semibold tracking-tight text-ink">When you pay</h2>
             <p className="mt-2 max-w-2xl text-[16px] text-ink-2">
@@ -258,7 +298,7 @@ export default function Landing() {
           </div>
         </section>
 
-        <section id="who" className="scroll-mt-16 border-b border-line bg-canvas">
+        <section id="who" className="scroll-mt-16 border-b border-line">
           <div className="mx-auto max-w-6xl px-5 py-16">
             <h2 className="text-[28px] font-semibold tracking-tight text-ink">Who it is for</h2>
             <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-2">
@@ -272,12 +312,12 @@ export default function Landing() {
                 </p>
               </div>
               <div className="rounded-xl border border-line bg-surface p-6">
-                <p className="text-[13px] font-medium text-muted">The team doing the work</p>
-                <h3 className="mt-1 text-[18px] font-semibold text-ink">Our estimating desk in India</h3>
+                <p className="text-[13px] font-medium text-muted">Who does the work</p>
+                <h3 className="mt-1 text-[18px] font-semibold text-ink">Claude Sonnet 5.5, then our estimating desk in India</h3>
                 <p className="mt-2 text-[14px] leading-relaxed text-ink-2">
-                  Estimators measure each sheet in the browser, with suggestions read from the drawing&apos;s own text: partition types
-                  from the legend, door tags, room names. A person checks every quantity before the sheet is delivered, and delivery is
-                  the moment you are billed.
+                  Claude Sonnet 5.5 takes off each sheet as soon as you submit it. Our estimators then proofread it in the browser, line
+                  by line against the drawing, with length, area and count tools for anything that needs fixing. If Claude cannot read a
+                  sheet, an estimator takes it off by hand. Approving the sheet is the moment you are billed.
                 </p>
               </div>
             </div>
@@ -289,8 +329,8 @@ export default function Landing() {
             <div>
               <h2 className="text-[22px] font-semibold tracking-tight text-ink">Run the whole month in five minutes</h2>
               <p className="mt-1 max-w-2xl text-[15px] text-ink-2">
-                Accept the rate card, save a test card, upload the Maine sample, deliver a sheet from the estimator desk, then close the
-                month in the demo console. Every step is a real call to a Stripe sandbox.
+                Accept the rate card, save a test card, upload the Maine sample and watch Claude take off its sheets. Approve one at the
+                estimator desk, then close the month in the demo console. Every billing step is a real call to a Stripe sandbox.
               </p>
             </div>
             <div className="flex flex-wrap gap-3">

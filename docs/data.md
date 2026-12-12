@@ -60,7 +60,8 @@ Sheet (`sheets.status`, rules in `src/lib/domain/jobs.ts`):
 excluded  <-- customer toggle before submit -->  queued (due_at null = not submitted yet)
 queued --submit--> queued (due_at set = at the desk)
 queued --desk opens it (start)--> in_progress
-queued | in_progress --deliver--> delivered            (billed, on time)
+queued | in_progress --Claude takeoff saved--> review  (AI takeoff ready, waiting for a person)
+queued | in_progress | review --deliver (approve)--> delivered   (billed, on time)
 queued | in_progress --deliver after due_at--> credited (billed, then the whole charge credited back)
 revised queued | in_progress --change with no visible difference--> unchanged ($0, nothing to re-measure)
 unchanged --change with a visible difference--> queued
@@ -70,6 +71,14 @@ Job (`jobs.status`, derived from its sheets after every change by `deriveJobStat
 `draft` (no plan set) -> `estimating` (sheets to submit, or nothing relevant) -> `queued` (at the desk, none started) -> `in_takeoff` (at the desk, some started or done) -> `delivered` (nothing left at the desk or to submit). An addendum with unsubmitted sheets moves a delivered job back to `estimating`; work at the desk wins over unsubmitted work.
 
 Due time at submit (`computeDueAt`): rush = 24 h after submit; standard = 24 h before the bid is due, or the bid due time if that is already past, or 24 h if the bid is already due; no bid date = 72 h. Rush is locked per sheet at submit (`sheets.rush`), so changing the job's rush flag later never re-prices work already sent.
+
+## Automatic takeoff (`src/lib/db/auto-takeoff.ts`, `src/lib/takeoff/auto.ts`)
+- Trigger: a submitted, trade-relevant sheet with a stored render and no live run. Submit, render registration, `GET /api/jobs/[id]`, `GET /api/desk/queue` and `GET /api/sheets/[id]` all look for such sheets, so a render that arrives late or a run that was cut off is picked up by the next poll. These routes export `maxDuration = 300`.
+- Guard: `claimTakeoff` is one conditional update (`ai_status` null, or `running` older than 6 minutes, to `running`). One sheet row is one revision, so a revision runs once. The run itself is scheduled with Next `after()` and the request returns at once.
+- Run: text-layer facts (`extractTakeoffFacts`) plus the stored PNG go to Claude Sonnet 5.5 (`claudeAutoTakeoff`, structured output: partitions with linear feet, counts and areas, wall height). `buildAutoLines` turns them into quantity lines and derives board SF, boards, studs, track and wall paint (primer, finish) with the drywall calculator. Wall height comes from the sheet, else a stated 10 ft default.
+- Save: the sheet's quantities are replaced (`source` "ai", `meta.by` "claude", basis, confidence, partition inputs), the sheet moves to `review`, `ai_status` `done`, `ai_summary` holds the wall height, notes and timing. Nothing is billed.
+- Failure: `ai_status` `failed` and `ai_error`; the sheet stays `queued` for a manual takeoff. `POST /api/sheets/[id]/takeoff` runs it again (also from `done`, replacing Claude's lines).
+- Review: the desk loads Claude's lines into the working copy, the reviewer corrects them (derived lines follow corrected lengths and wall height) and clicks Approve and deliver, which is the unchanged delivery below. A changed Claude line is delivered with `source` "estimator", `meta.edited` true and `meta.original` holding Claude's value. The customer sees quantities only after delivery.
 
 ## Submit and the prepaid credit check (`submitJob` in `src/lib/db/jobs.ts`)
 - Needs a Stripe customer (409 `billing_not_set_up`) and an accepted rate card (409 `quote_not_accepted`), a plan set (409 `no_plan_set`) and unsubmitted relevant sheets (409 `nothing_to_submit`).
@@ -104,4 +113,4 @@ Every line traces to job, sheets, revision and reason. `status` says what kind o
 - `npx tsx scripts/data-pagetext.ts <pdf> [out.json]`: page text the way the browser builds it, with sizes.
 
 ## Schema
-Migrations in `supabase/migrations` (applied to project `aiaxhyqvmjmgxqjbjxrl`): `001_core` tables, `002_sheet_page_text` (page text, last seen, demo flag), `003_core_api` (sheet rush and submit time, unique (set, page), text hash cache, ledger job and price, late credit meter and Stripe status with a unique (sheet, meter) for late credits, workspace Stripe setup error). `004_ai_cache` (AI answers by text hash, outside any workspace; RLS on, no policies).
+Migrations in `supabase/migrations` (applied to project `aiaxhyqvmjmgxqjbjxrl`): `001_core` tables, `002_sheet_page_text` (page text, last seen, demo flag), `003_core_api` (sheet rush and submit time, unique (set, page), text hash cache, ledger job and price, late credit meter and Stripe status with a unique (sheet, meter) for late credits, workspace Stripe setup error). `004_ai_cache` (AI answers by text hash, outside any workspace; RLS on, no policies). `005_auto_takeoff` (status `review`, `ai_status`, `ai_started_at`, `ai_finished_at`, `ai_error`, `ai_model`, `ai_attempts`, `ai_summary`).

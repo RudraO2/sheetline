@@ -253,12 +253,16 @@ export function DeliverPanel({
   const meter: Meter = sheet.kind === "revised" ? "sheets_revised" : "sheets_taken_off";
   const total = (sheet.priceCents ?? 0) + (sheet.rush ? RUSH_SHEET_CENTS : 0);
   const canDeliver = !blocked && inputs.length > 0;
+  const fromClaude = inputs.filter((q) => q.meta?.by === "claude");
+  const changed = fromClaude.filter((q) => q.meta?.edited === true).length;
+  const added = inputs.length - fromClaude.length;
+  const review = fromClaude.length > 0;
 
   return (
     <div className="border-t border-line bg-surface px-4 py-3.5">
       <div className="flex items-start justify-between gap-3 text-[12px]">
         <div className="min-w-0">
-          <p className="text-muted">Bills on delivery</p>
+          <p className="text-muted">{review ? "Bills when you approve" : "Bills on delivery"}</p>
           <p className="mt-0.5 text-ink">
             <span className="font-mono font-semibold tabular">{money(sheet.priceCents)}</span> {meterLabel(meter).toLowerCase()}
             {sheet.rush ? (
@@ -302,12 +306,14 @@ export function DeliverPanel({
       {confirming ? (
         <div className="mt-3 rounded-md border border-accent-line bg-accent-soft px-3 py-2.5">
           <p className="text-[13px] text-ink">
-            Deliver {sheetLabel(sheet)} with {plural(inputs.length, "quantity line")}? This records the sheet as done and sends the meter event to
-            Stripe.
+            {review
+              ? `Approve ${sheetLabel(sheet)}: ${plural(fromClaude.length, "line")} from Claude (${changed ? `${changed} changed by you` : "none changed"})${added ? `, ${plural(added, "line")} you added` : ""}? `
+              : `Deliver ${sheetLabel(sheet)} with ${plural(inputs.length, "quantity line")}? `}
+            This records the sheet as done, shows the quantities to the customer and sends the meter event to Stripe.
           </p>
           <div className="mt-2 flex gap-2">
             <Button size="sm" variant="primary" loading={busy} onClick={() => void send(inputs)} icon={<PackageCheck className="size-4" aria-hidden />}>
-              Deliver now
+              {review ? "Approve and deliver now" : "Deliver now"}
             </Button>
             <Button size="sm" variant="ghost" onClick={() => setConfirming(false)} disabled={busy}>
               Not yet
@@ -323,7 +329,11 @@ export function DeliverPanel({
           onClick={() => setConfirming(true)}
           icon={<PackageCheck className="size-4" aria-hidden />}
         >
-          {inputs.length ? `Deliver sheet (${plural(inputs.length, "line")})` : "Deliver sheet"}
+          {review
+            ? `Approve and deliver (${plural(inputs.length, "line")})`
+            : inputs.length
+              ? `Deliver sheet (${plural(inputs.length, "line")})`
+              : "Deliver sheet"}
         </Button>
       )}
       {!blocked && !inputs.length ? <p className="mt-1.5 text-center text-[12px] text-muted">Add at least one checked quantity first.</p> : null}

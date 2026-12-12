@@ -3,7 +3,11 @@
 import type { Meter } from "../types";
 
 export type JobStatus = "draft" | "estimating" | "queued" | "in_takeoff" | "delivered";
-export type SheetStatus = "excluded" | "queued" | "in_progress" | "delivered" | "unchanged" | "credited";
+export type SheetStatus = "excluded" | "queued" | "in_progress" | "review" | "delivered" | "unchanged" | "credited";
+
+/** Statuses of a sheet that is waiting at the desk (or not yet submitted): not finished, still billable. */
+export const OPEN_STATUSES: SheetStatus[] = ["queued", "in_progress", "review"];
+export const isOpenStatus = (s: string) => (OPEN_STATUSES as string[]).includes(s);
 export type SheetKind = "base" | "revised" | "added" | "narrative";
 
 type StatusSheet = { trade_relevant: boolean; status: SheetStatus; due_at: string | null };
@@ -11,9 +15,8 @@ type StatusSheet = { trade_relevant: boolean; status: SheetStatus; due_at: strin
 /** Sheet statuses that mean the work on that sheet is finished (billed, credited or not billable). */
 export const DONE_STATUSES: SheetStatus[] = ["delivered", "unchanged", "credited"];
 
-/** Billable work that is waiting: relevant, queued or in progress. */
-export const isPending = (s: { trade_relevant: boolean; status: SheetStatus }) =>
-  s.trade_relevant && (s.status === "queued" || s.status === "in_progress");
+/** Billable work that is waiting: relevant, queued, in progress or waiting for review. */
+export const isPending = (s: { trade_relevant: boolean; status: SheetStatus }) => s.trade_relevant && isOpenStatus(s.status);
 
 /** Pending and already sent to the desk (submit sets due_at). */
 export const isSubmittedPending = (s: StatusSheet) => isPending(s) && s.due_at !== null;
@@ -33,7 +36,7 @@ export function deriveJobStatus(hasSets: boolean, sheets: StatusSheet[]): JobSta
   const atDesk = sheets.filter(isSubmittedPending);
   const done = sheets.filter((s) => s.trade_relevant && DONE_STATUSES.includes(s.status));
   if (atDesk.length) {
-    const started = atDesk.some((s) => s.status === "in_progress") || done.length > 0;
+    const started = atDesk.some((s) => s.status === "in_progress" || s.status === "review") || done.length > 0;
     return started ? "in_takeoff" : "queued";
   }
   if (sheets.some(isUnsubmitted)) return "estimating";

@@ -1,5 +1,5 @@
 "use client";
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChevronRight, Inbox, RefreshCw, Search } from "lucide-react";
@@ -20,7 +20,24 @@ import { RushChip, SheetStatusChip } from "@/components/status";
 import { SheetImage } from "@/components/jobs/sheet-image";
 
 type Filter = "all" | "rush" | "risk" | "revised";
-type StatusFilter = "any" | "queued" | "in_progress";
+type StatusFilter = "any" | DeskState;
+
+/** Where a sheet is in the review flow. */
+type DeskState = "review" | "working" | "manual";
+
+const STATE_ORDER: Record<DeskState, number> = { review: 0, working: 1, manual: 2 };
+const STATE_TITLE: Record<DeskState, string> = {
+  review: "Ready for review: Claude took these off, a person approves them",
+  working: "Claude working",
+  manual: "Taken off by hand (Claude failed, or a reviewer started measuring)",
+};
+
+export function deskState(s: Pick<DeskSheetView, "status" | "ai">): DeskState {
+  if (s.status === "review") return "review";
+  if (s.ai && (s.ai.status === "running" || s.ai.status === "waiting") && s.status === "queued") return "working";
+  if (s.ai?.status === "running") return "working";
+  return "manual";
+}
 
 function RiskChip({ state, now, dueAt }: { state: DueState; now: number | null; dueAt: string | null }) {
   if (state === "late")
@@ -65,6 +82,9 @@ function Thumb({ sheet }: { sheet: DeskSheetView }) {
 export function DeskQueue() {
   const [scope, setScope] = useState<"mine" | "all">("mine");
   const { sheets, recent, loading, error, refresh, validating, scope: served } = useDeskQueue(scope, 10_000);
+  // Faster while Claude is working, so sheets move to "Ready for review" within seconds of finishing.
+  const working = (sheets ?? []).some((s) => deskState(s) === "working");
+  useDeskQueue(scope, working ? 4000 : undefined);
   // Reading the workspace also tells us the sandbox clock time, which decides what is late.
   const { workspace } = useWorkspace();
   const now = useSandboxNow();
@@ -76,8 +96,8 @@ export function DeskQueue() {
   const rows = useMemo(() => {
     const list = sheets ?? [];
     const needle = q.trim().toLowerCase();
-    return list.filter((s) => {
-      if (status !== "any" && s.status !== status) return false;
+    const filtered = list.filter((s) => {
+      if (status !== "any" && deskState(s) !== status) return false;
       if (filter === "rush" && !s.rush) return false;
       if (filter === "revised" && s.kind !== "revised") return false;
       if (filter === "risk") {
@@ -90,6 +110,11 @@ export function DeskQueue() {
       }
       return true;
     });
+    // Ready for review first, then Claude working, then sheets taken off by hand; soonest promised time first in each.
+    return filtered
+      .map((s, i) => ({ s, i }))
+      .sort((a, b) => STATE_ORDER[deskState(a.s)] - STATE_ORDER[deskState(b.s)] || a.i - b.i)
+      .map((x) => x.s);
   }, [sheets, q, status, filter, now]);
 
   const counts = useMemo(() => {
@@ -109,7 +134,9 @@ export function DeskQueue() {
         priced++;
       }
     }
-    return { total: list.length, rush, risk, late, cents, priced, inProgress: list.filter((s) => s.status === "in_progress").length };
+    const byState = { review: 0, working: 0, manual: 0 } as Record<DeskState, number>;
+    for (const s of list) byState[deskState(s)]++;
+    return { total: list.length, rush, risk, late, cents, priced, byState };
   }, [sheets, now]);
 
   const recentOnTime = recent.filter((r) => !r.late).length;
@@ -117,9 +144,9 @@ export function DeskQueue() {
   return (
     <>
       <PageHeader
-        eyebrow="Estimator desk, India"
-        title="Sheet queue"
-        description="Every sheet a customer sent for takeoff, soonest promised time first. Delivering a checked sheet is the moment it is billed; a sheet delivered after its promised time is credited back automatically."
+        eyebrow="Estimating desk, India"
+        title="Review queue"
+        description="Claude Sonnet 5.5 takes off every sheet a customer sends. A person here proofreads each line against the drawing and approves it; approving is the moment the sheet is billed. A sheet approved after its promised time is credited back automatically."
         actions={
           <>
             <Segmented
@@ -149,11 +176,19 @@ export function DeskQueue() {
       ) : null}
 
       <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <Card className="px-5 py-4">
-          <Stat label="Sheets waiting" value={sheets ? String(counts.total) : "–"} hint={sheets ? `${counts.inProgress} in takeoff now` : undefined} />
+        <Card className={cn("px-5 py-4", counts.byState.review > 0 && "border-accent-line")}>
+          <Stat
+            label="Ready for review"
+            value={sheets ? String(counts.byState.review) : "–"}
+            hint={sheets ? `${plural(counts.total, "sheet")} waiting in all · ${counts.rush} rush` : undefined}
+          />
         </Card>
         <Card className="px-5 py-4">
-          <Stat label="Rush (24-hour)" value={sheets ? String(counts.rush) : "–"} hint="$2.00 surcharge per sheet" />
+          <Stat
+            label="Claude working"
+            value={sheets ? String(counts.byState.working) : "–"}
+            hint={sheets ? `${counts.byState.manual} taken off by hand` : undefined}
+          />
         </Card>
         <Card className={cn("px-5 py-4", counts.late > 0 && "border-bad-line")}>
           <Stat
@@ -164,7 +199,7 @@ export function DeskQueue() {
         </Card>
         <Card className="px-5 py-4">
           <Stat
-            label="Billed when delivered"
+            label="Billed when approved"
             value={sheets ? money(counts.cents) : "–"}
             hint={sheets ? `${plural(counts.priced, "sheet")} at this month's prices` : undefined}
           />
@@ -173,7 +208,7 @@ export function DeskQueue() {
 
       <Card>
         <CardHeader
-          title="Waiting at the desk"
+          title="Sheets to review"
           description={sheets ? `${rows.length} of ${plural(counts.total, "sheet")} shown` : undefined}
           actions={
             <div className="flex flex-wrap items-center gap-2">
@@ -206,8 +241,9 @@ export function DeskQueue() {
                 onChange={setStatus}
                 options={[
                   { key: "any", label: "Any status" },
-                  { key: "queued", label: "Queued" },
-                  { key: "in_progress", label: "In takeoff" },
+                  { key: "review", label: `Ready for review${sheets ? ` (${counts.byState.review})` : ""}` },
+                  { key: "working", label: `Claude working${sheets ? ` (${counts.byState.working})` : ""}` },
+                  { key: "manual", label: `By hand${sheets ? ` (${counts.byState.manual})` : ""}` },
                 ]}
               />
             </div>
@@ -233,8 +269,8 @@ export function DeskQueue() {
               )
             }
           >
-            Sheets appear here when a customer submits a job. Only sheets with drywall or paint work come to the desk; the rest are never
-            billed.
+            Sheets appear here when a customer submits a job: first as &quot;Claude working&quot;, then &quot;Ready for review&quot;. Only sheets with
+            drywall or paint work come to the desk; the rest are never billed.
           </EmptyState>
         ) : rows.length === 0 ? (
           <EmptyState title="No sheets match these filters">
@@ -249,7 +285,7 @@ export function DeskQueue() {
                 <TH>Promised by</TH>
                 <TH>Sheet</TH>
                 <TH>Customer and job</TH>
-                <TH className="text-right">Bills on delivery</TH>
+                <TH className="text-right">Bills on approval</TH>
                 <TH>Late risk</TH>
                 <TH>Status</TH>
                 <TH className="w-px">
@@ -258,12 +294,21 @@ export function DeskQueue() {
               </tr>
             </THead>
             <tbody>
-              {rows.map((s) => {
+              {rows.map((s, idx) => {
                 const st = dueState(s.dueAt, now);
                 const href = `/desk/sheets/${s.id}`;
+                const group = deskState(s);
+                const newGroup = idx === 0 || deskState(rows[idx - 1]) !== group;
                 return (
+                  <Fragment key={s.id}>
+                  {newGroup ? (
+                    <tr className="border-t border-line bg-sunken/70">
+                      <td colSpan={7} className="px-5 py-1.5 text-[12px] font-medium text-ink-2">
+                        {STATE_TITLE[group]} · {rows.filter((r) => deskState(r) === group).length}
+                      </td>
+                    </tr>
+                  ) : null}
                   <TR
-                    key={s.id}
                     className={cn("cursor-pointer hover:bg-sunken/60", st === "late" && "bg-bad-soft/40")}
                     onClick={(e) => {
                       if ((e.target as HTMLElement).closest("a,button")) return;
@@ -309,12 +354,13 @@ export function DeskQueue() {
                       <SheetStatusChip sheet={s} />
                     </TD>
                     <TD>
-                      <ButtonLink href={href} size="sm" variant={s.status === "in_progress" ? "secondary" : "primary"}>
-                        {s.status === "in_progress" ? "Continue" : "Open"}
+                      <ButtonLink href={href} size="sm" variant={group === "review" ? "primary" : "secondary"}>
+                        {group === "review" ? "Review" : group === "working" ? "Watch" : s.status === "in_progress" ? "Continue" : "Open"}
                         <ChevronRight className="size-3.5" aria-hidden />
                       </ButtonLink>
                     </TD>
                   </TR>
+                  </Fragment>
                 );
               })}
             </tbody>

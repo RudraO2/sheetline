@@ -1,9 +1,10 @@
 "use client";
-import { Hash, Pentagon, Plus, Ruler, Trash2, Type } from "lucide-react";
+import { Hash, Pentagon, Plus, Ruler, RotateCcw, Trash2, Type } from "lucide-react";
 import { cn } from "@/lib/client/cn";
 import { qty } from "@/lib/client/format";
 import {
   deliveredQty,
+  isEdited,
   itemMeasurements,
   itemQty,
   UNIT_KIND,
@@ -24,9 +25,42 @@ export type ItemActions = {
   update: (id: string, patch: Partial<TakeoffItem>) => void;
   remove: (id: string) => void;
   activate: (id: string) => void;
+  /** Claude lines: measure this line on the sheet instead of Claude's number. */
+  remeasure?: (id: string) => void;
+  /** Claude lines: go back to Claude's original value. */
+  restore?: (id: string) => void;
 };
 
-function SourceChip({ item }: { item: TakeoffItem }) {
+const CONFIDENCE: Record<string, string> = { high: "high confidence", medium: "medium confidence", low: "low confidence" };
+
+function SourceChip({ item, value }: { item: TakeoffItem; value: number | null }) {
+  if (item.ai) {
+    const edited = isEdited(item, value == null ? null : deliveredQty(item.unit, value));
+    if (item.mode === "measured")
+      return (
+        <Chip tone="accent" title="Claude's number replaced by the reviewer's measurement on the sheet">
+          Re-measured by reviewer
+        </Chip>
+      );
+    if (item.ai.rederived && edited)
+      return (
+        <Chip tone="accent" title="Worked out again from the corrected wall length or height">
+          Re-worked out
+        </Chip>
+      );
+    if (edited)
+      return (
+        <Chip tone="accent" title="The reviewer changed Claude's line. Claude's original value is kept with the delivery.">
+          Edited by reviewer
+        </Chip>
+      );
+    return (
+      <Chip tone="warn" title={`Taken off by Claude Sonnet 5.5${item.ai.confidence ? `, ${CONFIDENCE[item.ai.confidence]}` : ""}. Check it against the drawing.`}>
+        {item.ai.calc?.derived ? "Claude, derived" : "Claude"}
+        {item.ai.confidence && !item.ai.calc?.derived ? ` · ${item.ai.confidence}` : ""}
+      </Chip>
+    );
+  }
   if (item.mode === "measured")
     return (
       <Chip tone="accent" title="Measured on the sheet by the estimator">
@@ -39,7 +73,7 @@ function SourceChip({ item }: { item: TakeoffItem }) {
         Read from sheet text
       </Chip>
     );
-  return <Chip title="Entered by the estimator">Estimator</Chip>;
+  return <Chip title="Added by the reviewer">Reviewer</Chip>;
 }
 
 export function ItemsPanel({
@@ -63,8 +97,8 @@ export function ItemsPanel({
       ) : null}
       {items.length === 0 ? (
         <EmptyState title="No takeoff lines yet" className="py-8">
-          Pick a tool and measure on the sheet, use a line the AI read from the sheet text, or add a typed line. Each line here is one
-          quantity the customer receives.
+          Claude&apos;s lines appear here when its takeoff is ready. You can also measure on the sheet with a tool or add a typed line. Each
+          line here is one quantity the customer receives.
         </EmptyState>
       ) : (
         <ul className="divide-y divide-line">
@@ -141,7 +175,7 @@ export function ItemsPanel({
                           <span className="font-mono text-[12px] text-muted">{item.unit}</span>
                         </label>
                       )}
-                      <SourceChip item={item} />
+                      <SourceChip item={item} value={value} />
                       {item.mode === "measured" ? (
                         <span className="text-[12px] text-muted">
                           {shapes ? `${shapes} ${kind === "count" ? (shapes === 1 ? "mark" : "marks") : shapes === 1 ? "shape" : "shapes"}` : "Nothing measured yet"}
@@ -150,6 +184,22 @@ export function ItemsPanel({
                       {item.mode === "measured" && !readOnly && !active ? (
                         <button type="button" onClick={() => actions.activate(item.id)} className="text-[12px] font-medium text-accent hover:underline">
                           Measure
+                        </button>
+                      ) : null}
+                      {item.ai && !readOnly && item.mode === "typed" && UNIT_KIND[item.unit] && actions.remeasure ? (
+                        <button type="button" onClick={() => actions.remeasure?.(item.id)} className="text-[12px] font-medium text-accent hover:underline">
+                          Re-measure
+                        </button>
+                      ) : null}
+                      {item.ai && !readOnly && actions.restore && isEdited(item, value == null ? null : deliveredQty(item.unit, value)) ? (
+                        <button
+                          type="button"
+                          onClick={() => actions.restore?.(item.id)}
+                          className="inline-flex items-center gap-1 text-[12px] font-medium text-ink-2 hover:text-ink"
+                          title="Go back to Claude's value"
+                        >
+                          <RotateCcw className="size-3" aria-hidden />
+                          Claude&apos;s value
                         </button>
                       ) : null}
                       {!readOnly ? (
@@ -165,6 +215,14 @@ export function ItemsPanel({
                       ) : null}
                     </div>
                     {item.basis ? <p className="mt-1 text-[12px] leading-snug text-muted">{item.basis}</p> : null}
+                    {item.ai && isEdited(item, value == null ? null : deliveredQty(item.unit, value)) ? (
+                      <p className="mt-0.5 text-[12px] text-faint">
+                        Claude: {item.ai.original.item !== item.name ? `${item.ai.original.item}, ` : ""}
+                        <span className="font-mono tabular">
+                          {qty(item.ai.original.qty, 1)} {item.ai.original.unit}
+                        </span>
+                      </p>
+                    ) : null}
                   </div>
                 </div>
               </li>

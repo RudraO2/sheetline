@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { DeskQueue } from "@/components/desk/queue";
 
-export const metadata: Metadata = { title: { absolute: "Sheet queue · Estimator desk · Sheetline" } };
+export const metadata: Metadata = { title: { absolute: "Review queue · Estimator desk · Sheetline" } };
 
 export default function DeskPage() {
   return (

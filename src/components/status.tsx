@@ -22,13 +22,35 @@ const SHEET: Record<SheetView["status"], { label: string; tone: Tone }> = {
   excluded: { label: "Not billed", tone: "neutral" },
   queued: { label: "Queued", tone: "accent" },
   in_progress: { label: "In takeoff", tone: "accent" },
+  review: { label: "Ready for review", tone: "accent" },
   delivered: { label: "Delivered", tone: "ok" },
   unchanged: { label: "No visible change", tone: "neutral" },
   credited: { label: "Credited", tone: "warn" },
 };
 
-export function SheetStatusChip({ sheet }: { sheet: Pick<SheetView, "status" | "late" | "kind"> }) {
+export function SheetStatusChip({ sheet }: { sheet: Pick<SheetView, "status" | "late" | "kind"> & { ai?: SheetView["ai"]; dueAt?: string | null } }) {
   if (sheet.kind === "narrative") return <Chip>Addendum text</Chip>;
+  // Before review, the automatic Claude takeoff says more than "Queued".
+  if ((sheet.status === "queued" || sheet.status === "in_progress") && sheet.ai) {
+    if (sheet.ai.status === "running")
+      return (
+        <Chip tone="accent" dot title="Claude Sonnet 5.5 is reading the drawing and taking off quantities.">
+          Claude working
+        </Chip>
+      );
+    if (sheet.ai.status === "failed")
+      return (
+        <Chip tone="warn" dot title={sheet.ai.error ?? "The automatic takeoff failed. The desk takes this sheet off by hand."}>
+          {sheet.status === "in_progress" ? "Desk measuring" : "Needs manual takeoff"}
+        </Chip>
+      );
+    if (sheet.ai.status === "waiting" && sheet.status === "queued" && sheet.dueAt !== null)
+      return (
+        <Chip tone="accent" dot title="Claude starts as soon as the drawing image is stored.">
+          Waiting for Claude
+        </Chip>
+      );
+  }
   if (sheet.late && (sheet.status === "delivered" || sheet.status === "credited"))
     return (
       <Chip tone="warn" dot title="Delivered after the promised time. The charge was credited back.">

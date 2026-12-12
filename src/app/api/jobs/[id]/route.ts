@@ -4,11 +4,18 @@
 import { z } from "zod";
 import { idParam, ok, readJson, route, sessionWorkspace, type IdContext } from "@/lib/domain/http";
 import { isoDate } from "@/lib/domain/schemas";
-import { jobDetail, updateJob } from "@/lib/db/jobs";
+import { getJob, jobDetail, updateJob } from "@/lib/db/jobs";
+import { kickJobTakeoffs } from "@/lib/db/auto-takeoff";
+
+// The job page polls this while Claude works; each poll also restarts any automatic takeoff that should be running
+// and is not (render arrived late, or a run was cut off), which runs in the background for up to 300 s.
+export const maxDuration = 300;
 
 export const GET = route(async (_req, ctx: IdContext) => {
   const id = await idParam(ctx, "That job");
   const ws = await sessionWorkspace();
+  await getJob(ws.id, id);
+  await kickJobTakeoffs(id);
   return ok({ job: await jobDetail(ws, id) });
 });
 

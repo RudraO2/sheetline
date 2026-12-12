@@ -317,6 +317,9 @@ export type DeskSheetDetail = {
 
 export const getDeskSheet = (sheetId: string) => call<DeskSheetDetail>("GET", `/api/sheets/${sheetId}`);
 
+/** Runs Claude's automatic takeoff of a sheet again (after a failure, or for a fresh pass). It continues in the background. */
+export const retryTakeoff = (sheetId: string) => call<DeskSheetDetail & { started: boolean }>("POST", `/api/sheets/${sheetId}/takeoff`, {});
+
 /** Estimator opens a sheet: queued → in progress. Idempotent. */
 export const startSheet = (sheetId: string) => call<{ sheet: DeskSheetView }>("POST", `/api/sheets/${sheetId}/start`, {});
 

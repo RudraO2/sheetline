@@ -8,6 +8,7 @@ import { useStepRun } from "@/lib/client/use-step-run";
 import { revalidate } from "@/lib/client/use-get";
 import { dateOnly, money, moneyShort, plural, sheetLabel } from "@/lib/client/format";
 import { REVISED_SHEET_CENTS } from "@/lib/domain/pricing";
+import { RECHECK_RULE, changeSkipsTrade } from "@/lib/domain/bill";
 import { cn } from "@/lib/client/cn";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
@@ -99,6 +100,7 @@ function ReplacedSheet({ job, sheet, quote }: { job: JobDetailView; sheet: Sheet
               {job.name}, {sheetLabel(sheet)}:{" "}
               {bill.pending ? "priced after the comparison" : bill.cents ? `re-takeoff, ${money(bill.cents)}` : bill.label.replace(/^\$0: /, "$0, ")}
             </p>
+            {!bill.pending && bill.cents && changeSkipsTrade(sheet.change?.summary) ? <p className="mt-1 text-[12px] text-ink-2">{RECHECK_RULE}</p> : null}
           </div>
         </div>
         <div className="min-w-0">

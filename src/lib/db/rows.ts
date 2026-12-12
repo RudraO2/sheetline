@@ -75,7 +75,20 @@ export type PlanSetRow = {
 };
 
 export type SheetKind = "base" | "revised" | "added" | "narrative";
-export type SheetStatus = "excluded" | "queued" | "in_progress" | "delivered" | "unchanged" | "credited";
+export type SheetStatus = "excluded" | "queued" | "in_progress" | "review" | "delivered" | "unchanged" | "credited";
+
+/** sheets.ai_summary: sheet-level facts of the automatic takeoff. */
+export type AiSummary = {
+  wallHeightFt: number | null;
+  wallHeightBasis: string | null;
+  wallHeightDefaulted: boolean;
+  scaleUsed: string | null;
+  sheetKind: string | null;
+  notes: string[];
+  ms: number | null;
+  imageWidth: number | null;
+  lines: number;
+};
 
 /** sheets.change as stored: SheetChange plus the crop paths it was computed from. */
 export type StoredChange = {
@@ -119,6 +132,13 @@ export type SheetRow = {
   price_cents: number | null;
   rush: boolean;
   submitted_at: string | null;
+  ai_status: "running" | "done" | "failed" | null;
+  ai_started_at: string | null;
+  ai_finished_at: string | null;
+  ai_error: string | null;
+  ai_model: string | null;
+  ai_attempts: number;
+  ai_summary: AiSummary | null;
   created_at: string;
   updated_at: string;
 };
@@ -129,7 +149,7 @@ export type SheetHeavyRow = SheetRow & {
 };
 
 export const SHEET_COLS =
-  "id, job_id, set_id, page_index, sheet_number, title, revision, revision_date, discipline, trade_relevant, relevance_reason, kind, status, supersedes_sheet_id, architect_quote, change, image_path, thumb_path, scale_text, due_at, delivered_at, late, billed_meter, price_cents, rush, submitted_at, created_at, updated_at";
+  "id, job_id, set_id, page_index, sheet_number, title, revision, revision_date, discipline, trade_relevant, relevance_reason, kind, status, supersedes_sheet_id, architect_quote, change, image_path, thumb_path, scale_text, due_at, delivered_at, late, billed_meter, price_cents, rush, submitted_at, ai_status, ai_started_at, ai_finished_at, ai_error, ai_model, ai_attempts, ai_summary, created_at, updated_at";
 
 export const SET_COLS =
   "id, job_id, kind, seq, file_path, file_name, pages, ai_index, narrative, status, error, text_hash, text_path, created_at";

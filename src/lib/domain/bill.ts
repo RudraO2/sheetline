@@ -6,6 +6,24 @@ import { formatDuration, isPending, meterForKind, sheetLabel, type SheetKind, ty
 
 export type BillLineStatus = "billed" | "pending" | "credit" | "free";
 
+/**
+ * True when the change summary says the visible change does not touch drywall or paint (e.g. "these changes do not
+ * affect drywall or paint work").
+ */
+export function changeSkipsTrade(summary: string | null | undefined): boolean {
+  if (!summary) return false;
+  return /\b(do(es)?\s+not|doesn'?t|don'?t|no|not|without)\b[^.]{0,60}\b(affect|change|impact|touch|involve|alter)\w*[^.]{0,60}\b(drywall|paint|gypsum|partition|board)/i.test(summary)
+    || /\bno\s+(drywall|paint|gypsum|partition)[^.]{0,40}\b(change|impact|work)/i.test(summary);
+}
+
+/**
+ * Billing rule for a replaced sheet whose visible change looks outside drywall and paint: the architect replaced the
+ * whole sheet, so it is re-checked in full and billed as a re-takeoff ($3). Only a replaced sheet with no visible
+ * change at all is $0. Said next to the bill line so the summary and the price never contradict each other.
+ */
+export const RECHECK_RULE =
+  "The visible change looks outside drywall and paint, but the architect replaced the whole sheet, so we re-check all of it against the new drawing: billed as a re-takeoff. Only a replaced sheet with no visible change at all is $0.";
+
 /** JobDetailView bill line plus fields the UI can use to style and explain the line. */
 export type BillLine = JobDetailView["billLines"][number] & {
   status: BillLineStatus;
@@ -139,7 +157,7 @@ export function buildBillLines(input: BillInput): BillResult {
       meter: "sheets_taken_off",
       cents: group.length * price,
       status: "pending",
-      note: "Estimate. Each sheet is billed only when we deliver it.",
+      note: "Estimate. Each sheet is billed only when our desk approves and delivers it.",
     });
   }
 
@@ -158,9 +176,9 @@ export function buildBillLines(input: BillInput): BillResult {
       meter: "sheets_revised",
       cents: price ?? REVISED_SHEET_CENTS,
       status: delivered ? "billed" : "pending",
-      note: s.architect_quote
-        ? `Architect: "${s.architect_quote}"`
-        : "Included in the addendum drawings. The addendum narrative does not list it.",
+      note:
+        (s.architect_quote ? `Architect: "${s.architect_quote}"` : "Included in the addendum drawings. The addendum narrative does not list it.") +
+        (changeSkipsTrade(s.change?.summary) ? ` ${RECHECK_RULE}` : ""),
       quote: s.architect_quote,
       addendum: n,
     });

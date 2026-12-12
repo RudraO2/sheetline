@@ -9,7 +9,7 @@ import { clockNow, defaultDeps, type Deps } from "./deps";
 import { refreshJobStatus } from "./jobs";
 import { getSheetCtx, type SheetCtx } from "./sheets";
 import { usedThisPeriod } from "./usage";
-import { selectAll, toSheetView } from "./views";
+import { QTY_COLS, selectAll, toSheetView } from "./views";
 import { getWorkspace } from "./workspaces";
 import type { CreditRow, UsageEventRow, WorkspaceRow } from "./rows";
 import type { Meter, QuantityInput } from "../types";
@@ -285,7 +285,7 @@ export async function deliverSheet(sheetId: string, quantities: QuantityInput[],
     refreshJobStatus(s.job_id),
     getSheetCtx(sheetId),
     selectAll<{ sheet_id: string; item: string; unit: string; qty: number; source: "ai" | "estimator" }>((a, b) =>
-      db().from("quantities").select("sheet_id, item, unit, qty, source").eq("sheet_id", sheetId).order("created_at").order("id").range(a, b),
+      db().from("quantities").select(QTY_COLS).eq("sheet_id", sheetId).order("created_at").order("id").range(a, b),
     ),
   ]);
   const urls = await signPaths("renders", [fresh2.image_path, fresh2.thumb_path]);

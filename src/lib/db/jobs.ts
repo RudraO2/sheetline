@@ -5,7 +5,7 @@ import { clockNow, defaultDeps, type Deps } from "./deps";
 import { periodStart, unbilledCentsThisPeriod, usedThisPeriod } from "./usage";
 import { buildJobDetail, loadSetsLite, selectAll } from "./views";
 import { SHEET_COLS, type JobRow, type SheetRow, type WorkspaceRow } from "./rows";
-import { computeDueAt, deriveJobStatus, isUnsubmitted } from "../domain/jobs";
+import { OPEN_STATUSES, computeDueAt, deriveJobStatus, isUnsubmitted } from "../domain/jobs";
 import { estimateSubmitCents, type BillSet } from "../domain/bill";
 import { RUSH_SHEET_CENTS, REVISED_SHEET_CENTS, formatUsd, unitPriceCents } from "../domain/pricing";
 import { HttpError, errorText, notFound, withTimeout } from "../domain/util";
@@ -73,7 +73,7 @@ async function committedAtDesk(workspaceId: string, used: number) {
       .select("id, kind, rush, jobs!inner(workspace_id)")
       .eq("jobs.workspace_id", workspaceId)
       .eq("trade_relevant", true)
-      .in("status", ["queued", "in_progress"])
+      .in("status", OPEN_STATUSES)
       .not("due_at", "is", null)
       .order("id")
       .range(a, b),
@@ -188,7 +188,7 @@ export async function expireJob(ws: WorkspaceRow, jobId: string, deps: Deps = de
     .update({ due_at: past })
     .eq("job_id", jobId)
     .eq("trade_relevant", true)
-    .in("status", ["queued", "in_progress"])
+    .in("status", OPEN_STATUSES)
     .not("due_at", "is", null)
     .select("id");
   if (error) throw new Error(`expire update failed: ${error.message}`);

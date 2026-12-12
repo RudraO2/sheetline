@@ -2,21 +2,26 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { ArrowLeft, Copy, Eye, EyeOff, Play } from "lucide-react";
+import { ArrowLeft, Copy, Eye, EyeOff, Play, RefreshCw, Sparkles } from "lucide-react";
 import type { TakeoffSuggestion } from "@/lib/types";
 import type { CalcLine } from "@/lib/takeoff/drywall";
-import { errorMessage, startSheet, type DeliveryResult, type DeskSheetDetail } from "@/lib/client/api";
+import { errorMessage, retryTakeoff, startSheet, type DeliveryResult, type DeskSheetDetail } from "@/lib/client/api";
 import { useDeskQueue, useDeskSheet, useWorkspace } from "@/lib/client/hooks";
 import { revalidatePrefix } from "@/lib/client/use-get";
 import { drawingOnly } from "@/lib/client/image";
-import { dateOnly, dateTime, disciplineLabel, money, plural, qty, sheetLabel } from "@/lib/client/format";
+import { dateOnly, dateTime, disciplineLabel, money, plural, qty, sheetLabel, spanLabel } from "@/lib/client/format";
+import { DEFAULT_WALL_HEIGHT_FT } from "@/lib/takeoff/auto";
+import { mergeSuggestions, NOTES_ITEM } from "@/lib/takeoff/assist";
 import { findText, openPage, pageSize, pageTextOf, renderFullPage, type PdfPage, type TextHit } from "@/lib/client/pdf-view";
 import {
   deliveryLines,
   itemMeasurements,
   KIND_UNIT,
   loadTakeoff,
+  isEdited,
   newId,
+  rederiveItems,
+  seedFromAi,
   nextColor,
   resolveScale,
   saveTakeoff,
@@ -55,6 +60,11 @@ export function TakeoffWorkspace() {
   const params = useParams<{ id: string }>();
   const id = typeof params?.id === "string" ? params.id : null;
   const { detail, error, loading, refresh } = useDeskSheet(id);
+  // While Claude works on the sheet (or it waits for the drawing), poll every 4 s so its lines appear on their own.
+  const ai = detail?.sheet.ai;
+  const open = detail ? ["queued", "in_progress", "review"].includes(detail.sheet.status) : false;
+  const aiPending = open && !!ai && (ai.status === "running" || (ai.status === "waiting" && !!detail?.sheet.imageUrl));
+  useDeskSheet(aiPending ? id : null, 4000);
 
   if (!detail) {
     if (error && !loading) {
@@ -77,7 +87,8 @@ export function TakeoffWorkspace() {
     }
     return <WorkspaceSkeleton />;
   }
-  return <Workspace key={detail.sheet.id} detail={detail} refresh={refresh} />;
+  // A finished Claude run remounts the workspace once, so its lines load into the review table.
+  return <Workspace key={`${detail.sheet.id}:${detail.sheet.ai?.finishedAt ?? ""}`} detail={detail} refresh={refresh} />;
 }
 
 export function WorkspaceSkeleton() {
@@ -132,7 +143,11 @@ function Workspace({ detail, refresh }: { detail: Detail; refresh: () => Promise
   }, [queue.sheets, sheetId]);
 
   // ---------- takeoff state (kept in this browser until delivered) ----------
-  const [takeoff, setTakeoff] = useState<TakeoffState>(() => loadTakeoff(sheetId));
+  const [takeoff, setTakeoff] = useState<TakeoffState>(() => {
+    const local = loadTakeoff(sheetId);
+    if (done || !sheet.ai || sheet.ai.status !== "done") return local;
+    return seedFromAi(local, sheet.quantities, { finishedAt: sheet.ai.finishedAt, wallHeightFt: sheet.ai.wallHeightFt });
+  });
   useEffect(() => saveTakeoff(sheetId, takeoff), [sheetId, takeoff]);
   const [history, setHistory] = useState<string[]>([]);
   const [tool, setTool] = useState<Tool>("pan");
@@ -145,6 +160,8 @@ function Workspace({ detail, refresh }: { detail: Detail; refresh: () => Promise
   const [delivery, setDelivery] = useState<DeliveryResult | null>(null);
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
+  const [rerunning, setRerunning] = useState(false);
+  const [rerunError, setRerunError] = useState<string | null>(null);
 
   // ---------- the drawing: PDF page (sharp view, text layer) and the base image ----------
   const [pdf, setPdf] = useState<{ page: PdfPage | null; error: string | null }>({ page: null, error: null });
@@ -273,7 +290,45 @@ function Workspace({ detail, refresh }: { detail: Detail; refresh: () => Promise
   }
 
   function updateItem(id: string, patch: Partial<TakeoffItem>) {
-    setTakeoff((s) => ({ ...s, items: s.items.map((i) => (i.id === id ? { ...i, ...patch } : i)) }));
+    // Typing a number over a derived Claude line keeps it as typed (it is no longer re-worked out from the lengths).
+    setTakeoff((s) => ({
+      ...s,
+      items: s.items.map((i) => (i.id === id ? { ...i, ...patch, ...(i.ai && patch.qty !== undefined ? { ai: { ...i.ai, rederived: false } } : {}) } : i)),
+    }));
+  }
+
+  /** Claude line: measure it on the sheet instead of using Claude's number (the original stays with the delivery). */
+  function remeasure(id: string) {
+    const item = takeoff.items.find((i) => i.id === id);
+    const kind = item ? UNIT_KIND[item.unit] : undefined;
+    if (!item || !kind || readOnly) return;
+    setTakeoff((s) => ({ ...s, items: s.items.map((i) => (i.id === id ? { ...i, mode: "measured", qty: null } : i)), activeItemId: id }));
+    setSelectedId(null);
+    setTool(kind);
+  }
+
+  /** Claude line: back to Claude's original name, unit and number. */
+  function restore(id: string) {
+    setTakeoff((s) => ({
+      ...s,
+      items: s.items.map((i) =>
+        i.id === id && i.ai ? { ...i, name: i.ai.original.item, unit: i.ai.original.unit, qty: i.ai.original.qty, mode: "typed", basis: i.ai.basis, ai: { ...i.ai, rederived: false } } : i,
+      ),
+      measurements: s.measurements.filter((m) => m.itemId !== id),
+    }));
+  }
+
+  async function rerunClaude() {
+    setRerunning(true);
+    setRerunError(null);
+    try {
+      await retryTakeoff(sheetId);
+      await Promise.all([refresh(), revalidatePrefix("/api/desk/queue")]);
+    } catch (e) {
+      setRerunError(errorMessage(e));
+    } finally {
+      setRerunning(false);
+    }
   }
 
   function removeItem(id: string) {
@@ -418,11 +473,26 @@ function Workspace({ detail, refresh }: { detail: Detail; refresh: () => Promise
     update: updateItem,
     remove: removeItem,
     activate,
+    remeasure,
+    restore,
   };
 
+  // ---------- Claude's takeoff: derived lines follow the corrected lengths and wall height ----------
+  const wallHeight = takeoff.wallHeightFt ?? sheet.ai?.wallHeightFt ?? DEFAULT_WALL_HEIGHT_FT;
+  const hasClaude = takeoff.items.some((i) => i.ai);
+  const effective = useMemo<TakeoffState>(
+    () => (hasClaude ? { ...takeoff, items: rederiveItems(takeoff, scale.feetPerUnit, wallHeight, takeoff.wallHeightFt != null && takeoff.wallHeightFt !== sheet.ai?.wallHeightFt ? "set by the reviewer" : sheet.ai?.wallHeightBasis ?? null) } : takeoff),
+    [hasClaude, takeoff, scale.feetPerUnit, wallHeight, sheet.ai?.wallHeightFt, sheet.ai?.wallHeightBasis],
+  );
+  const claudeLines = effective.items.filter((i) => i.ai);
+  const editedLines = claudeLines.filter((i) => {
+    const v = deliveryLines({ ...effective, items: [i] }, scale.feetPerUnit)[0]?.qty ?? null;
+    return isEdited(i, v);
+  }).length;
+
   // ---------- delivery ----------
-  const inputs = useMemo(() => toQuantityInputs(takeoff, scale, space), [takeoff, scale, space]);
-  const lines = deliveryLines(takeoff, scale.feetPerUnit);
+  const inputs = useMemo(() => toQuantityInputs(effective, scale, space), [effective, scale, space]);
+  const lines = deliveryLines(effective, scale.feetPerUnit);
   const missing = lines.filter((l) => l.qty == null || !(l.qty > 0) || !l.item.name.trim()).length;
 
   async function onDelivered(r: DeliveryResult) {
@@ -517,8 +587,15 @@ function Workspace({ detail, refresh }: { detail: Detail; refresh: () => Promise
           ) : null}
           {sheet.status === "queued" && !blocked ? (
             <div className="flex flex-col items-end">
-              <Button variant="primary" size="sm" loading={starting} onClick={() => void start()} icon={<Play className="size-3.5" aria-hidden />}>
-                Start takeoff
+              <Button
+                variant={sheet.ai?.status === "running" ? "secondary" : "primary"}
+                size="sm"
+                loading={starting}
+                onClick={() => void start()}
+                icon={<Play className="size-3.5" aria-hidden />}
+                title="Measure this sheet with the tools instead of waiting for Claude"
+              >
+                {sheet.ai?.status === "failed" || sheet.ai?.status === "running" ? "Take off by hand" : "Start takeoff"}
               </Button>
               {startError ? <p className="mt-1 max-w-[260px] text-right text-[12px] text-bad">{startError}</p> : null}
             </div>
@@ -640,15 +717,30 @@ function Workspace({ detail, refresh }: { detail: Detail; refresh: () => Promise
             onChange={setTab}
             items={[
               { key: "items", label: "Takeoff", count: done && !takeoff.items.length ? sheet.quantities.length : takeoff.items.length },
-              { key: "suggest", label: "Suggestions", count: detail.assist?.length ?? null },
+              { key: "suggest", label: "Suggestions", count: detail.assist ? mergeSuggestions(detail.assist.map((s) => ({ ...s }))).filter((s) => s.item !== NOTES_ITEM).length : null },
               { key: "calc", label: "Drywall and paint" },
             ]}
           />
           <div className="min-h-0 flex-1 lg:overflow-y-auto">
             <TabPanel idPrefix="desk" value="items" active={tab}>
+              {!done && !blocked && sheet.ai ? (
+                <ClaudeStatus
+                  ai={sheet.ai}
+                  lines={claudeLines.length}
+                  edited={editedLines}
+                  wallHeight={wallHeight}
+                  wallHeightSet={takeoff.wallHeightFt != null && takeoff.wallHeightFt !== sheet.ai.wallHeightFt}
+                  onWallHeight={(h) => setTakeoff((s) => ({ ...s, wallHeightFt: h }))}
+                  readOnly={readOnly}
+                  rerunning={rerunning}
+                  rerunError={rerunError}
+                  onRerun={() => void rerunClaude()}
+                  hasImage={!!sheet.imageUrl}
+                />
+              ) : null}
               {done && sheet.quantities.length ? <DeliveredQuantities sheet={sheet} hasLocal={takeoff.items.length > 0} /> : null}
               {!(done && sheet.quantities.length && !takeoff.items.length) ? (
-                <ItemsPanel state={takeoff} feetPerUnit={scale.feetPerUnit} readOnly={readOnly} actions={actions} scaleProblem={scale.problem} />
+                <ItemsPanel state={effective} feetPerUnit={scale.feetPerUnit} readOnly={readOnly} actions={actions} scaleProblem={scale.problem} />
               ) : null}
             </TabPanel>
             <TabPanel idPrefix="desk" value="suggest" active={tab}>
@@ -688,7 +780,7 @@ function DeliveredQuantities({ sheet, hasLocal }: { sheet: Detail["sheet"]; hasL
                 {qty(q.qty, 2)} {q.unit}
               </td>
               <td className="py-2 pr-4 text-right">
-                <Chip tone={q.source === "ai" ? "warn" : "neutral"}>{q.source === "ai" ? "Read from sheet text" : "Estimator"}</Chip>
+                <QuantitySourceChip q={q} />
               </td>
             </tr>
           ))}
@@ -705,6 +797,128 @@ function DeliveredQuantities({ sheet, hasLocal }: { sheet: Detail["sheet"]; hasL
           The takeoff lines and shapes below are this browser&apos;s working copy, kept for reference.
         </Notice>
       ) : null}
+    </div>
+  );
+}
+
+/** Who produced a delivered line: Claude (checked), Claude edited by the reviewer, or the reviewer. */
+export function QuantitySourceChip({ q }: { q: Detail["sheet"]["quantities"][number] }) {
+  if (q.by === "claude" && q.edited)
+    return (
+      <Chip tone="accent" title={q.original ? `Claude: ${q.original.qty} ${q.original.unit}` : "Changed by the reviewer"}>
+        Claude, edited by reviewer
+      </Chip>
+    );
+  if (q.by === "claude") return <Chip tone="ok">Claude, checked</Chip>;
+  if (q.source === "ai") return <Chip tone="warn">Read from sheet text</Chip>;
+  return <Chip>Reviewer</Chip>;
+}
+
+function ClaudeStatus({
+  ai,
+  lines,
+  edited,
+  wallHeight,
+  wallHeightSet,
+  onWallHeight,
+  readOnly,
+  rerunning,
+  rerunError,
+  onRerun,
+  hasImage,
+}: {
+  ai: NonNullable<Detail["sheet"]["ai"]>;
+  lines: number;
+  edited: number;
+  wallHeight: number;
+  wallHeightSet: boolean;
+  onWallHeight: (h: number | null) => void;
+  readOnly: boolean;
+  rerunning: boolean;
+  rerunError: string | null;
+  onRerun: () => void;
+  hasImage: boolean;
+}) {
+  const took = ai.startedAt && ai.finishedAt ? spanLabel(new Date(ai.finishedAt).getTime() - new Date(ai.startedAt).getTime()) : null;
+  const rerun = (label: string) => (
+    <Button size="xs" loading={rerunning} onClick={onRerun} disabled={readOnly} icon={<RefreshCw className="size-3.5" aria-hidden />}>
+      {label}
+    </Button>
+  );
+  if (ai.status === "running" || ai.status === "waiting") {
+    return (
+      <div className="border-b border-line bg-accent-soft/50 px-4 py-3 text-[13px]">
+        <div className="flex items-center gap-2 font-medium text-ink">
+          <Spinner label="" />
+          {ai.status === "running" ? "Claude Sonnet 5.5 is taking off this sheet" : hasImage ? "Starting Claude's takeoff" : "Waiting for the drawing image"}
+        </div>
+        <p className="mt-1 text-[12px] text-ink-2">
+          {ai.status === "running"
+            ? `Started ${ai.startedAt ? dateTime(ai.startedAt) : "just now"}. A sheet usually takes one to three minutes. Its lines appear here on their own; you can start measuring by hand meanwhile.`
+            : "Claude starts as soon as the customer's browser stores the drawing image of this sheet."}
+        </p>
+        {rerunError ? <p className="mt-1 text-[12px] text-bad">{rerunError}</p> : null}
+      </div>
+    );
+  }
+  if (ai.status === "failed") {
+    return (
+      <div className="border-b border-warn-line bg-warn-soft/60 px-4 py-3 text-[13px]">
+        <p className="font-medium text-warn">Claude could not take off this sheet</p>
+        <p className="mt-1 text-[12px] text-ink-2">{ai.error ?? "No reason was given."}</p>
+        <p className="mt-1 text-[12px] text-ink-2">Run it again, or take the sheet off by hand with the length, area and count tools.</p>
+        <div className="mt-2 flex flex-wrap gap-2">{rerun("Run Claude again")}</div>
+        {rerunError ? <p className="mt-1 text-[12px] text-bad">{rerunError}</p> : null}
+      </div>
+    );
+  }
+  return (
+    <div className="border-b border-line bg-sunken/50 px-4 py-3 text-[13px]">
+      <div className="flex items-start gap-2">
+        <Sparkles className="mt-0.5 size-4 shrink-0 text-accent" aria-hidden />
+        <div className="min-w-0 flex-1">
+          <p className="font-medium text-ink">
+            {lines
+              ? `Claude Sonnet 5.5 took off ${plural(lines, "line")}${took ? ` in ${took}` : ""}. Proofread each one against the drawing, then approve.`
+              : `Claude Sonnet 5.5 found nothing to take off on this sheet${took ? ` (${took})` : ""}. Read its notes, and add a line by hand if something is missing.`}
+          </p>
+          <p className="mt-0.5 text-[12px] text-muted">
+            {edited ? `${plural(edited, "line")} changed by you so far. ` : "No line changed yet. "}
+            Boards, studs, track and paint follow the wall lengths and the height below.
+          </p>
+          <label className="mt-2 flex flex-wrap items-center gap-2 text-[12px]">
+            <span className="text-ink-2">Wall height</span>
+            <input
+              type="number"
+              inputMode="decimal"
+              min={6}
+              max={40}
+              step="0.5"
+              value={wallHeight}
+              disabled={readOnly}
+              onChange={(e) => {
+                const n = Number(e.target.value);
+                onWallHeight(e.target.value === "" || !Number.isFinite(n) || n <= 0 ? null : n);
+              }}
+              className={cn(inputClass, "h-7 w-20 px-2 text-right font-mono text-[12px] tabular")}
+            />
+            <span className="text-muted">ft</span>
+            <span className="min-w-0 flex-1 text-muted">{wallHeightSet ? "set by you" : ai.wallHeightBasis ?? ""}</span>
+          </label>
+          {ai.notes.length ? (
+            <ul className="mt-2 list-disc space-y-0.5 pl-4 text-[12px] text-ink-2">
+              {ai.notes.map((n, i) => (
+                <li key={i}>{n}</li>
+              ))}
+            </ul>
+          ) : null}
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            {rerun("Run Claude again")}
+            <span className="text-[11px] text-faint">Replaces Claude&apos;s lines; lines you added stay.</span>
+          </div>
+          {rerunError ? <p className="mt-1 text-[12px] text-bad">{rerunError}</p> : null}
+        </div>
+      </div>
     </div>
   );
 }

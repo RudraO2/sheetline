@@ -5,6 +5,7 @@ import type { TakeoffSuggestion } from "@/lib/types";
 import { aiAssist, ApiError, errorMessage, type AssistResponse } from "@/lib/client/api";
 import { qty } from "@/lib/client/format";
 import { tagTokens, UNIT_KIND } from "@/lib/client/takeoff";
+import { mergeSuggestions, NOTES_ITEM } from "@/lib/takeoff/assist";
 import { cn } from "@/lib/client/cn";
 import { Button } from "@/components/ui/button";
 import { Chip, type Tone } from "@/components/ui/chip";
@@ -56,14 +57,18 @@ export function SuggestionsPanel({
     }
   }
 
-  const withQty = (list ?? []).filter((s) => s.qty != null && !usedNames.has(s.item.trim().toLowerCase()));
+  // Claude and the text rules can describe the same item; show it once. Notes are shown as notes, not as a quantity.
+  const merged = list ? mergeSuggestions(list.map((s) => ({ ...s }))) : null;
+  const lines = merged?.filter((s) => s.item !== NOTES_ITEM) ?? null;
+  const notes = merged?.filter((s) => s.item === NOTES_ITEM) ?? [];
+  const withQty = (lines ?? []).filter((s) => s.qty != null && !usedNames.has(s.item.trim().toLowerCase()));
 
   return (
     <div className="flex flex-col">
       <div className="border-b border-line px-4 py-3">
         <p className="text-[13px] text-ink-2">
-          The AI reads this sheet&apos;s text layer: partition types in the legend, door and room tags, schedules. It suggests lines; you
-          check each one against the drawing and measure what it cannot count.
+          Claude Sonnet 5.5 looks at the drawing image and checks it against the sheet&apos;s text layer (partition legend, door and room tags,
+          schedules). Each line says where it came from; you check it against the drawing and measure what it cannot count.
         </p>
         <div className="mt-2.5 flex flex-wrap items-center gap-2">
           <Button
@@ -102,11 +107,22 @@ export function SuggestionsPanel({
         ) : null}
       </div>
 
-      {list && list.length === 0 ? <p className="px-4 py-6 text-[13px] text-muted">No suggestions for this sheet. Its text layer had nothing to count.</p> : null}
+      {notes.length ? (
+        <div className="border-b border-line bg-sunken/50 px-4 py-3">
+          <p className="text-[12px] font-medium text-muted">{NOTES_ITEM}</p>
+          {notes.map((n, i) => (
+            <p key={i} className="mt-1 text-[13px] leading-snug text-ink-2">
+              {n.basis}
+            </p>
+          ))}
+        </div>
+      ) : null}
 
-      {list && list.length > 0 ? (
+      {lines && lines.length === 0 ? <p className="px-4 py-6 text-[13px] text-muted">No suggestions for this sheet. Neither the drawing nor its text had anything to count.</p> : null}
+
+      {lines && lines.length > 0 ? (
         <ul className="divide-y divide-line">
-          {list.map((s, i) => {
+          {lines.map((s, i) => {
             const used = usedNames.has(s.item.trim().toLowerCase());
             const kind = UNIT_KIND[s.unit];
             const tokens = kind === "count" ? tagTokens(s.basis) : [];

@@ -2,7 +2,8 @@
 // and the drawing scale. Geometry is stored in "sheet units": PDF points of the page as displayed when the page size is
 // known (so the printed scale applies directly), otherwise image pixels (then the scale must be calibrated).
 // Pure functions plus localStorage persistence, so a reload never loses an estimator's work.
-import type { QuantityInput, TakeoffSuggestion } from "@/lib/types";
+import type { QuantityCalc, QuantityInput, QuantityView, TakeoffSuggestion } from "@/lib/types";
+import { heightNote, rederiveLines } from "@/lib/takeoff/auto";
 import { formatFeetInches, polygonAreaPx, polylineLengthPx, round, type Pt } from "@/lib/takeoff/geometry";
 import { parseScale, type ParsedScale } from "@/lib/takeoff/scale";
 import { qty } from "./format";
@@ -42,6 +43,18 @@ export type TakeoffItem = {
   confidence?: TakeoffSuggestion["confidence"] | null;
   fromSuggestion?: boolean;
   group?: string | null; // calculator lines share a group so a re-run replaces them
+  /** Set on lines Claude produced: its original value (kept as the audit when the reviewer changes the line). */
+  ai?: AiOrigin | null;
+};
+
+export type AiOrigin = {
+  original: { item: string; unit: string; qty: number };
+  model: string | null;
+  basis: string | null;
+  confidence: TakeoffSuggestion["confidence"] | null;
+  calc: QuantityCalc | null;
+  /** Re-worked out from a corrected length or wall height (not typed over). */
+  rederived?: boolean;
 };
 
 export type Measurement = { id: string; itemId: string; kind: MeasureKind; points: Pt[] };
@@ -58,6 +71,10 @@ export type TakeoffState = {
   scale: ScaleSetting;
   activeItemId: string | null;
   updatedAt: number;
+  /** ai.finishedAt of the Claude run the Claude lines were loaded from (a newer run reloads them). */
+  aiSeed?: string | null;
+  /** Wall height the derived lines use (from Claude, or corrected by the reviewer). */
+  wallHeightFt?: number | null;
 };
 
 export const emptyTakeoff = (): TakeoffState => ({
@@ -260,13 +277,30 @@ export function toQuantityInputs(state: TakeoffState, scale: ResolvedScale, spac
   for (const { item, qty: value, measured } of deliveryLines(state, scale.feetPerUnit)) {
     if (value == null || !(value > 0) || !item.name.trim()) continue;
     const shapes = itemMeasurements(state, item.id);
+    const delivered = deliveredQty(item.unit, value);
+    const edited = isEdited(item, delivered);
     out.push({
       item: item.name.trim(),
       unit: item.unit,
-      qty: deliveredQty(item.unit, value),
-      source: item.source,
+      qty: delivered,
+      // Claude's line stays "ai" until the reviewer changes it; then it is the reviewer's line, with Claude's value kept.
+      source: item.ai ? (edited ? "estimator" : "ai") : item.source,
       meta: {
-        method: item.mode === "measured" ? "measured on the sheet" : item.source === "ai" ? "read from the sheet text" : "entered by the estimator",
+        by: item.ai ? "claude" : "reviewer",
+        ...(item.ai
+          ? { model: item.ai.model, edited, original: edited ? item.ai.original : null, rederived: item.ai.rederived ?? false, ...(item.ai.calc ?? {}) }
+          : {}),
+        method: item.ai
+          ? edited
+            ? item.mode === "measured"
+              ? "taken off by Claude, re-measured by the reviewer"
+              : "taken off by Claude, changed by the reviewer"
+            : "taken off by Claude, checked by the reviewer"
+          : item.mode === "measured"
+            ? "measured on the sheet"
+            : item.source === "ai"
+              ? "read from the sheet text"
+              : "entered by the estimator",
         basis: item.basis ?? null,
         confidence: item.confidence ?? null,
         ...(item.mode === "measured"
@@ -283,6 +317,79 @@ export function toQuantityInputs(state: TakeoffState, scale: ResolvedScale, spac
   }
   return out;
 }
+
+// ---------- Claude's takeoff in the review table ----------
+
+const near = (a: number, b: number) => Math.abs(a - b) <= Math.max(0.051, Math.abs(b) * 0.0005);
+
+/** True when the reviewer changed a Claude line: name, unit, number, or re-measured it on the sheet. */
+export function isEdited(item: TakeoffItem, value: number | null = item.qty): boolean {
+  if (!item.ai) return false;
+  const o = item.ai.original;
+  if (item.mode === "measured") return true;
+  if (item.name.trim() !== o.item.trim() || item.unit !== o.unit) return true;
+  return value == null || !near(value, o.qty);
+}
+
+/**
+ * Loads Claude's lines (the sheet's stored quantities) into the working copy. Lines the reviewer added by hand stay;
+ * Claude lines from an earlier run are replaced. Runs once per Claude run (state.aiSeed).
+ */
+export function seedFromAi(state: TakeoffState, quantities: QuantityView[], run: { finishedAt: string | null; wallHeightFt: number | null }): TakeoffState {
+  const fromClaude = quantities.filter((q) => q.by === "claude");
+  if (!fromClaude.length || !run.finishedAt || state.aiSeed === run.finishedAt) return state;
+  const kept = state.items.filter((i) => !i.ai);
+  const added: TakeoffItem[] = [];
+  for (const q of fromClaude) {
+    const original = q.original ?? { item: q.item, unit: q.unit, qty: q.qty };
+    added.push({
+      id: newId(),
+      name: q.item,
+      unit: q.unit,
+      mode: "typed",
+      qty: q.qty,
+      source: "ai",
+      color: nextColor([...kept, ...added]),
+      basis: q.basis ?? null,
+      confidence: q.confidence ?? null,
+      ai: { original, model: q.model ?? null, basis: q.basis ?? null, confidence: q.confidence ?? null, calc: q.calc ?? null },
+    });
+  }
+  const keptIds = new Set(kept.map((i) => i.id));
+  return {
+    ...state,
+    items: [...added, ...kept],
+    measurements: state.measurements.filter((m) => keptIds.has(m.itemId)),
+    activeItemId: state.activeItemId && keptIds.has(state.activeItemId) ? state.activeItemId : null,
+    aiSeed: run.finishedAt,
+    wallHeightFt: run.wallHeightFt ?? state.wallHeightFt ?? null,
+  };
+}
+
+/**
+ * Re-works out boards, studs, track and paint from the partition lengths as they are now and the wall height.
+ * Derived lines the reviewer typed over stay as typed. Measured partition lengths use the measured value.
+ */
+export function rederiveItems(state: TakeoffState, feetPerUnit: number | null, heightFt: number, heightBasis: string | null): TakeoffItem[] {
+  if (!(heightFt > 0)) return state.items;
+  const lines = state.items.map((i) => {
+    const value = itemQty(i, state, feetPerUnit);
+    const calc = i.ai?.calc ?? null;
+    const typedOver = !!i.ai && !!calc?.derived && i.mode === "typed" && !i.ai.rederived && isEdited(i);
+    return { item: i.name, unit: i.unit, qty: value ?? 0, meta: { ...(calc ?? {}), partition: i.ai && calc?.partition ? calc.partition : undefined, edited: typedOver } as Record<string, unknown> };
+  });
+  const note = heightNote(heightFt, false, heightBasis);
+  const next = rederiveLines(lines, heightFt, (l) => ({ item: l.item, unit: l.unit, qty: l.qty, meta: l.meta as Record<string, unknown> }), note);
+  return state.items.map((i, k) => {
+    const n = next[k];
+    if (!i.ai?.calc?.derived || n === lines[k] || !n) return i;
+    if (near(Number(n.qty), Number(i.qty ?? NaN)) && (i.ai.calc.wallHeightFt ?? heightFt) === heightFt) return i;
+    const basis = typeof n.meta?.basis === "string" ? (n.meta.basis as string) : i.basis;
+    return { ...i, qty: Number(n.qty), basis, ai: { ...i.ai, rederived: true, calc: { ...i.ai.calc, wallHeightFt: heightFt } } };
+  });
+}
+
+export type { QuantityCalc };
 
 // ---------- persistence ----------
 
@@ -302,6 +409,8 @@ export function loadTakeoff(sheetId: string): TakeoffState {
       scale: s.scale ?? { mode: "printed" },
       activeItemId: s.activeItemId ?? null,
       updatedAt: s.updatedAt ?? 0,
+      aiSeed: s.aiSeed ?? null,
+      wallHeightFt: s.wallHeightFt ?? null,
     };
   } catch {
     return emptyTakeoff();

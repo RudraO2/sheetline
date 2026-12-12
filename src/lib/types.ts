@@ -108,6 +108,56 @@ export type QuantityInput = {
 
 // ---------- Views ----------
 
+/**
+ * Sheet status. `review`: Claude Sonnet 5.5 finished the takeoff and the sheet waits for an estimator to proofread
+ * and approve it (approving = delivery, the billable moment).
+ */
+export type SheetStatus = "excluded" | "queued" | "in_progress" | "review" | "delivered" | "unchanged" | "credited";
+
+/**
+ * State of the automatic takeoff on one sheet revision.
+ * waiting: submitted, the drawing image is not stored yet (or the run has not been picked up).
+ * running: Claude is reading the sheet. done: quantities saved. failed: error says why; the desk can retry or measure by hand.
+ */
+export type AiTakeoffView = {
+  status: "waiting" | "running" | "done" | "failed";
+  model: string | null;
+  startedAt: string | null;
+  finishedAt: string | null;
+  error: string | null;
+  attempts: number;
+  wallHeightFt: number | null;
+  wallHeightBasis: string | null;
+  notes: string[];
+};
+
+/** One delivered or proposed quantity line, with who produced it. */
+export type QuantityView = {
+  item: string;
+  unit: string;
+  qty: number;
+  source: string; // "ai" (Claude, untouched) | "estimator" (added or changed by the reviewer)
+  /** "claude" when Claude produced the line (even if the reviewer then changed it), "reviewer" when a person added it. */
+  by?: "claude" | "reviewer";
+  edited?: boolean;
+  basis?: string | null;
+  confidence?: "high" | "medium" | "low" | null;
+  derived?: boolean; // worked out from other lines (boards, studs, track, paint) with src/lib/takeoff
+  original?: { item: string; unit: string; qty: number } | null; // Claude's value before the reviewer changed it
+  model?: string | null;
+  /** How a Claude line hangs together with others (partition inputs, derived quantity), so the desk can re-derive. */
+  calc?: QuantityCalc | null;
+};
+
+export type QuantityCalc = {
+  category?: string;
+  partition?: { type: string; faces: number; layersPerFace: number; paintFaces: number };
+  derived?: boolean;
+  derivedFrom?: string;
+  calc?: "board_sf" | "boards" | "studs" | "track" | "paint_sf" | "primer" | "finish";
+  wallHeightFt?: number;
+};
+
 export type SheetView = {
   id: string;
   setId: string;
@@ -121,18 +171,22 @@ export type SheetView = {
   tradeRelevant: boolean;
   relevanceReason: string | null;
   kind: "base" | "revised" | "added" | "narrative";
-  status: "excluded" | "queued" | "in_progress" | "delivered" | "unchanged" | "credited";
+  status: SheetStatus;
   architectQuote: string | null;
   change: SheetChange | null;
   imageUrl: string | null;
   thumbUrl: string | null;
   scaleText: string | null;
   dueAt: string | null;
+  /** When the customer sent the sheet to the desk (sandbox clock time, like dueAt and deliveredAt). */
+  submittedAt?: string | null;
   deliveredAt: string | null;
   late: boolean;
   billedMeter: "sheets_taken_off" | "sheets_revised" | null;
   priceCents: number | null;
-  quantities: { item: string; unit: string; qty: number; source: string }[];
+  quantities: QuantityView[];
+  /** The automatic Claude takeoff of this sheet revision. null for sheets that never go to the desk. */
+  ai: AiTakeoffView | null;
 };
 
 export type JobView = {

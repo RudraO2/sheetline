@@ -13,8 +13,8 @@ type BillLine = JobDetailView["billLines"][number] & { status?: LineStatus; quot
 type JobBill = { billedCents: number; pendingCents: number; creditCents: number; totalCents: number };
 
 const STATUS: Record<LineStatus, { label: string; tone: Tone }> = {
-  billed: { label: "Delivered, billed", tone: "accent" },
-  pending: { label: "Estimate, not delivered yet", tone: "neutral" },
+  billed: { label: "Approved, billed", tone: "accent" },
+  pending: { label: "Estimate, not approved yet", tone: "neutral" },
   credit: { label: "Credited back", tone: "ok" },
   free: { label: "$0", tone: "neutral" },
 };
@@ -49,15 +49,15 @@ export function BillTab({ job }: { job: JobDetailView }) {
     <Card>
       <CardHeader
         title="Bill for this job"
-        description="Each line names the sheets and the reason. A sheet is billed when the estimator delivers it; until then its line is an estimate."
+        description="Each line names the sheets and the reason. A sheet is billed when our estimating desk approves Claude's takeoff and delivers it; until then its line is an estimate."
         actions={
           <Link href="/app/billing" className="text-[13px] font-medium text-accent hover:underline">
-            This month&apos;s invoice
+            Invoices and bill so far
           </Link>
         }
       />
       {lines.length === 0 ? (
-        <EmptyState title="Nothing billed on this job yet">A sheet is billed when the estimator delivers it, and not before.</EmptyState>
+        <EmptyState title="Nothing billed on this job yet">A sheet is billed when our estimating desk approves and delivers it, and not before.</EmptyState>
       ) : (
         <Table>
           <THead>

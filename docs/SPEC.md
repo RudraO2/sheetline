@@ -1,13 +1,13 @@
 # Sheetline: build spec (source of truth for everyone working on this repo)
 
 ## The product in one line
-Drywall and paint takeoffs done by an estimating team in India for subcontractors in the US, billed per drawing sheet. When the architect issues an addendum, the bill covers only the sheets the architect replaced, and the customer can check every billed line against their own PDFs.
+Drywall and paint takeoffs for subcontractors in the US: Claude Sonnet 5.5 does the takeoff; an estimator in India proofreads every sheet before you are billed. Billed per drawing sheet. When the architect issues an addendum, the bill covers only the sheets the architect replaced, and the customer can check every billed line against their own PDFs.
 
-Ten words for the pitch: "Drywall takeoffs from India, billed only for sheets that changed."
+Pitch line: "Drywall takeoffs by Claude, checked by people, billed only for sheets that changed."
 
 ## Who uses it
 1. **Subcontractor (customer, outside India).** Demo persona: "Lone Star Drywall", Austin, Texas, bids 10-20 jobs a month. Uses `/app`.
-2. **Estimator desk (our team in India).** Uses `/desk`. Measures quantities with AI help, checks them, delivers each sheet. Delivery of a checked sheet is the billable moment.
+2. **Estimator desk (our reviewers in India).** Uses `/desk`, a review queue: Ready for review first, then Claude working, then the rest. Opens a sheet with Claude's quantities already in the table, checks each line against the drawing, corrects it with the measure, area and count tools, and clicks **Approve and deliver**. Approval by a person is the billable moment. Sheets where Claude failed are taken off by hand or retried.
 3. **Demo console.** `/demo`. Moves the Stripe test clock to month end, shows the webhook feed, resets the sandbox. Clearly labelled as a sandbox tool.
 4. **Visitors and judges.** `/` explains the product and pricing, with one button: "Try it as Lone Star Drywall".
 
@@ -44,22 +44,31 @@ Trial: first 10 sheets free = **promotional credit grant** of $60, only once per
 2. `/app/onboarding`: customer reviews the rate card (quote PDF link + table), clicks Accept → server accepts the quote → subscription exists → `quote.accepted` webhook flips the workspace to active.
 3. Customer saves a card through Checkout (setup mode) or buys a 50-sheet pack (payment mode). Webhook `checkout.session.completed` → default payment method set; trial grant if the card fingerprint is new; pack grant if a pack was bought.
 4. `/app/jobs/new`: upload a plan set PDF (or "Use the sample: Maine BGS project 3843, wellness center renovation"). Browser renders pages and reads the text layer; AI builds the **sheet index** (sheet number, title, revision, date, discipline) and marks which sheets matter for drywall/paint. Instant estimate: billable sheets x price, rush option, bid due date. Submit.
-5. `/desk`: estimator opens the queue, opens a sheet, sees the rendered drawing with AI suggestions (partition types from the legend, door tags counted from the text layer, rooms), measures walls with the measure tool (scale read from the sheet), checks quantities, clicks **Deliver**. That sends the meter event. Customer sees quantities appear.
-6. Customer uploads **Addendum 1**. AI reads the addendum narrative and lists the sheets the architect replaced (quoting the architect's words). Browser diffs old vs new sheet images and draws the changed regions. Bill preview: only replaced, trade-relevant sheets x $3. Addendum 3 (specs only) shows $0.
+5. Automatic takeoff: right after submit, Claude Sonnet 5.5 takes off every queued sheet in the background (see "Automatic takeoff" below). The customer's job page shows each sheet as Claude working, then Ready for review. `/desk`: the estimator opens a Ready for review sheet, sees Claude's quantities (each with its basis) next to the rendered drawing, edits a line or measures with the tools (scale read from the sheet), and clicks **Approve and deliver**. That sends the meter event. The customer sees the quantities marked "Taken off by Claude Sonnet 5.5, approved by our estimating desk", with edited lines flagged and the turnaround taken from timestamps.
+6. Customer uploads **Addendum 1**. AI reads the addendum narrative and lists the sheets the architect replaced (quoting the architect's words). Browser diffs old vs new sheet images and draws the changed regions. Bill preview: only replaced, trade-relevant sheets x $3. Once submitted, the replaced sheets get their own automatic takeoff and go back to the desk for review. Addendum 3 (specs only) shows $0.
 7. One sheet is delivered late (demo console can mark a job's due time as passed). Credit appears automatically with the reason.
 8. `/app/billing`: usage this month by meter, credits remaining (credit balance summary), invoice preview (bill so far), invoices, budget alert, trust tier and cap.
 9. `/demo`: "Close the month" advances the test clock past the period end → Stripe finalizes the invoice with credits applied → charges the saved card → `invoice.paid` webhook → app shows the month as Paid, with the hosted invoice link. Webhook feed shows each event arriving.
+
+## Automatic takeoff
+- **Trigger.** A sheet is taken off when it is submitted (has `due_at`), trade-relevant, still pending, and its PNG render exists. Submit triggers it for every such sheet; registering a render after submit triggers it for that sheet. Revised and added sheets from addenda follow the same path when their addendum is submitted.
+- **Background.** The route answers right away and the takeoff runs after the response with Next.js `after()` (from `next/server`), within the route's `maxDuration`. Several sheets run in parallel.
+- **Once per sheet revision.** Each revision is its own sheet row. The run claims the row first (`sheets.ai_status` goes from empty to `running` in one conditional update); a second trigger finds it claimed and does nothing. A run that never finished (process stopped) can be claimed again after a few minutes.
+- **What Claude does.** Claude Sonnet 5.5 gets the sheet image plus facts from the PDF text layer (door schedule, door tags, wall type legend, rooms, notes). It returns counts (doors, frames, rooms), linear feet per partition type and square feet, each with a plain basis and a confidence. The drywall and paint calculator (`src/lib/takeoff/drywall.ts`) then derives boards, studs, track and paint gallons, using the wall height read from the sheet or a stated 10 ft default, written in the line's basis.
+- **Saved as.** `quantities` rows with `source: "ai"` and `meta.by: "claude"` (plus basis, confidence, model). The sheet moves to status `review` (Claude's takeoff is ready, waiting for a person).
+- **Review.** The desk edits lines in place. An edited line is saved as `source: "estimator"` with `meta.original` holding Claude's value; new lines are `estimator`; Claude lines left alone stay `ai`. **Approve and deliver** calls the unchanged deliver path (ledger row, meter event, idempotency, late credit).
+- **Failure.** The error is stored in `sheets.ai_error` (`ai_status: "failed"`); the sheet stays at the desk and can be taken off by hand, or retried with `POST /api/sheets/[id]/takeoff`.
 
 ## Tech
 - Next.js 16 (App Router, `src/`), React 19, TypeScript strict, Tailwind CSS 4. Read `node_modules/next/dist/docs/` before using a Next API you are unsure about (Next 16 has breaking changes).
 - Supabase Postgres (project ref `aiaxhyqvmjmgxqjbjxrl`, region ap-south-1) accessed **only on the server** with the service role key via `src/lib/db/client.ts`. RLS enabled with no policies (deny by default for anon). Storage buckets `plans` (PDFs) and `renders` (PNG renders and crops), private, served via signed URLs.
 - Stripe Node SDK (`stripe` v23). Account API version `2026-11-18.endive`. Sandbox only.
-- AI: Google Gemini via `@google/genai`, server-side only, key `GEMINI_API_KEY`. Default model `gemini-3.5-flash`, fallback `gemini-3.5-flash-lite` on 429/503. Structured JSON output with schemas. Cache AI results in the DB so the demo never waits twice.
+- AI: Google Gemini via `@google/genai`, server-side only, key `GEMINI_API_KEY`. Default model `gemini-3.5-flash`, fallback `gemini-3.5-flash-lite` on 429/503. Structured JSON output with schemas. Cache AI results in the DB so the demo never waits twice. Takeoff: Anthropic Claude Sonnet 5.5 (`claude-sonnet-5-5`) via `@anthropic-ai/sdk`, server-side only, key `ANTHROPIC_API_KEY` (`src/lib/ai/claude.ts`).
 - PDF: `pdfjs-dist` in the **browser** for rendering and text extraction (large sheets, no serverless limits). Node scripts can use `pdfjs-dist/legacy` + `@napi-rs/canvas` for tests and fixtures.
 - Session: signed cookie `sl_session` (jose, HS256, `SESSION_SECRET`) holding `workspaceId`. No passwords in the demo. One workspace per visitor.
 - Deploy: Vercel, region `bom1` (Mumbai, next to the database). Webhook endpoint `/api/stripe/webhook` (raw body, signature verified with `STRIPE_WEBHOOK_SECRET`).
 
-Env vars (in `.env.local`, never committed): `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `GEMINI_API_KEY`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SESSION_SECRET`, `APP_URL`.
+Env vars (in `.env.local`, never committed): `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SESSION_SECRET`, `APP_URL`.
 
 ## Folder ownership (parallel work: only edit what you own; read anything)
 | Owner | Paths |
@@ -102,12 +111,13 @@ Shared types: `src/lib/types.ts`. Cross-owner function signatures: `src/lib/cont
 | `/api/ai/assist` | POST | Engine | `{ sheetId }` → `{ suggestions: TakeoffSuggestion[] }` (reads `sheets.page_text`, caches in `sheets.assist`) |
 | `/api/jobs/[id]/submit` | POST | Data | → queues trade-relevant sheets; prepaid tier: 402 `{ error, needCents }` if estimate > credits available |
 | `/api/jobs/[id]/expire` | POST | Data | demo only: moves this job's sheet due times into the past so the next delivery is late |
-| `/api/sheets/[id]/deliver` | POST | Data | `{ quantities: QuantityInput[] }` → records usage via `stripeRecordUsage`, late → `stripeGrantLateCredit` |
+| `/api/sheets/[id]/takeoff` | POST | Data | runs (or retries after a failure) Claude's automatic takeoff for one submitted sheet, in the background; idempotent while a run is going or done |
+| `/api/sheets/[id]/deliver` | POST | Data | `{ quantities: QuantityInput[] }` → Approve and deliver: records usage via `stripeRecordUsage`, late → `stripeGrantLateCredit` |
 | `/api/desk/queue` | GET | Data | → `{ sheets: DeskSheetView[] }` |
 | `/api/ai/*` | POST | Engine | internal helpers if needed by the UI |
 
 ## Database (applied migration `001_core`, see `supabase/migrations/001_core.sql`)
-Tables: `workspaces`, `jobs`, `plan_sets`, `sheets`, `quantities`, `usage_events`, `credits`, `invoices`, `stripe_events`. All ids are uuid except Stripe ids. Read the SQL for columns. Migration `002_sheet_page_text` adds `sheets.page_text jsonb` (the PageText of that page, stored at set registration so AI assist can run later), `workspaces.last_seen_at`, `workspaces.demo`.
+Tables: `workspaces`, `jobs`, `plan_sets`, `sheets`, `quantities`, `usage_events`, `credits`, `invoices`, `stripe_events`. Sheet statuses: `excluded`, `queued`, `in_progress`, `review` (Claude's takeoff ready, waiting for review), `delivered`, `unchanged`, `credited`. All ids are uuid except Stripe ids. Read the SQL for columns. Migration `002_sheet_page_text` adds `sheets.page_text jsonb` (the PageText of that page, stored at set registration so AI assist can run later), `workspaces.last_seen_at`, `workspaces.demo`.
 
 Shared server helpers already written: `src/lib/db/client.ts` (`db()`, `signedUrl()`), `src/lib/session.ts` (`currentWorkspaceId()`, `createSessionToken()`, `SESSION_COOKIE`, `sessionCookieOptions`), `src/lib/domain/pricing.ts` (prices and `formatUsd`).
 

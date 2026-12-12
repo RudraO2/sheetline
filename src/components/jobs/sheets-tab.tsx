@@ -1,9 +1,9 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Download, ExternalLink, ImageOff, X } from "lucide-react";
+import { Check, Download, ExternalLink, ImageOff, X } from "lucide-react";
 import type { JobDetailView, SheetView } from "@/lib/types";
 import { csvName, downloadText, quantitiesCsv } from "@/lib/client/csv";
-import { dateTime, disciplineLabel, money, plural, qty } from "@/lib/client/format";
+import { dateTime, disciplineLabel, money, plural, qty, sheetLabel, spanLabel } from "@/lib/client/format";
 import { cn } from "@/lib/client/cn";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -44,8 +44,97 @@ function QuantityList({ sheet, limit = 3 }: { sheet: SheetView; limit?: number }
   );
 }
 
+/** Where a submitted sheet is: Claude working, ready for review, or delivered (approved by a person). */
+type Step = 0 | 1 | 2;
+function stepOf(s: SheetView): Step {
+  if (s.status === "delivered" || s.status === "credited") return 2;
+  if (s.status === "review") return 1;
+  return 0;
+}
+
+const ms = (a: string | null | undefined, b: string | null | undefined) => (a && b ? new Date(b).getTime() - new Date(a).getTime() : null);
+
+function stepText(s: SheetView): string {
+  const ai = s.ai;
+  if (s.status === "delivered" || s.status === "credited") {
+    const turn = ms(s.submittedAt, s.deliveredAt);
+    return `Approved and delivered ${dateTime(s.deliveredAt)}${turn != null && turn >= 0 ? `, ${spanLabel(turn)} after you submitted` : ""}${s.late ? " (late: credited back)" : ""}.`;
+  }
+  if (s.status === "review") {
+    const took = ms(ai?.startedAt, ai?.finishedAt);
+    return `Claude finished${took != null ? ` in ${spanLabel(took)}` : ""}. Our estimating desk is checking every line before it is delivered and billed.`;
+  }
+  if (ai?.status === "running") return `Claude Sonnet 5.5 is reading the drawing${ai.startedAt ? `, started ${dateTime(ai.startedAt)}` : ""}.`;
+  if (ai?.status === "failed") return "Claude could not read this sheet, so our estimating desk is taking it off by hand.";
+  if (s.status === "in_progress") return "Our estimating desk is taking this sheet off.";
+  return s.imageUrl ? "Starting Claude's takeoff." : "Waiting for the drawing image from your browser.";
+}
+
+const STEPS = ["Claude working", "Ready for review", "Delivered"];
+
+/** Live progress of every submitted sheet, from the timestamps we record. */
+export function TakeoffProgress({ job }: { job: JobDetailView }) {
+  const sheets = job.sheets.filter((s) => s.tradeRelevant && s.kind !== "narrative" && s.dueAt && s.status !== "unchanged" && s.status !== "excluded");
+  if (!sheets.length) return null;
+  const counts = [0, 0, 0];
+  for (const s of sheets) counts[stepOf(s)]++;
+  return (
+    <Card className="px-5 py-4">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h3 className="text-[14px] font-semibold text-ink">Takeoff progress</h3>
+        <p className="text-[12px] text-muted">
+          {counts[0]} with Claude · {counts[1]} in review · {counts[2]} delivered
+        </p>
+      </div>
+      <p className="mt-0.5 text-[12px] text-muted">
+        Claude Sonnet 5.5 takes off each sheet; an estimator in India proofreads it. You are billed for a sheet only when a person approves it.
+      </p>
+      <ul className="mt-3 divide-y divide-line">
+        {sheets.map((s) => {
+          const step = stepOf(s);
+          const failed = s.ai?.status === "failed" && step === 0;
+          return (
+            <li key={s.id} className="flex flex-col gap-1.5 py-2.5 sm:flex-row sm:items-center sm:gap-4">
+              <div className="w-36 shrink-0">
+                <code className="font-mono text-[13px] font-semibold text-ink">{sheetLabel(s)}</code>
+                <div className="truncate text-[11px] text-muted" title={s.title ?? undefined}>
+                  {s.title ?? "No title"}
+                </div>
+              </div>
+              <ol className="flex shrink-0 items-center gap-1" aria-label={`Progress: ${STEPS[step]}`}>
+                {STEPS.map((label, i) => {
+                  const reached = i < step || (i === step && step === 2);
+                  const current = i === step && step !== 2;
+                  return (
+                    <li key={label} className="flex items-center gap-1">
+                      <span
+                        className={cn(
+                          "inline-flex h-6 items-center gap-1 rounded-full border px-2 text-[11px] font-medium whitespace-nowrap",
+                          reached && "border-ok-line bg-ok-soft text-ok",
+                          current && !failed && "border-accent-line bg-accent-soft text-accent",
+                          current && failed && "border-warn-line bg-warn-soft text-warn",
+                          !reached && !current && "border-line text-faint",
+                        )}
+                      >
+                        {reached ? <Check className="size-3" aria-hidden /> : current ? <span className={cn("size-1.5 rounded-full", failed ? "bg-warn" : "animate-pulse bg-accent")} /> : null}
+                        {i === 0 && failed ? "By hand" : label}
+                      </span>
+                      {i < STEPS.length - 1 ? <span className="h-px w-3 bg-line" aria-hidden /> : null}
+                    </li>
+                  );
+                })}
+              </ol>
+              <p className="min-w-0 flex-1 text-[12px] text-ink-2">{stepText(s)}</p>
+            </li>
+          );
+        })}
+      </ul>
+    </Card>
+  );
+}
+
 function SheetCard({ sheet, onOpen }: { sheet: SheetView; onOpen: (s: SheetView) => void }) {
-  const open = sheet.status === "queued" || sheet.status === "in_progress";
+  const open = sheet.status === "queued" || sheet.status === "in_progress" || sheet.status === "review";
   return (
     <button
       type="button"
@@ -173,6 +262,9 @@ function SheetDialog({ sheet, onClose }: { sheet: SheetView | null; onClose: () 
               </dl>
               <div>
                 <p className="mb-1 text-[12px] font-medium text-muted">Quantities</p>
+                {sheet.quantities.some((q) => q.by === "claude") ? (
+                  <p className="mb-1.5 text-[12px] text-ink-2">Taken off by Claude Sonnet 5.5, approved by our estimating desk.</p>
+                ) : null}
                 {sheet.quantities.length ? (
                   <div className="overflow-hidden rounded-md border border-line">
                     <Table>
@@ -187,7 +279,7 @@ function SheetDialog({ sheet, onClose }: { sheet: SheetView | null; onClose: () 
                           <TR key={i}>
                             <TD className="text-[12px]">
                               {q.item}
-                              <div className="text-[11px] text-muted">{q.source === "ai" ? "Suggested, checked by estimator" : "Measured by estimator"}</div>
+                              <div className="text-[11px] text-muted">{quantitySource(q)}</div>
                             </TD>
                             <TD className="text-right font-mono text-[12px] whitespace-nowrap tabular">
                               {qty(q.qty)} {q.unit}
@@ -198,7 +290,13 @@ function SheetDialog({ sheet, onClose }: { sheet: SheetView | null; onClose: () 
                     </Table>
                   </div>
                 ) : (
-                  <p className="text-muted">{sheet.status === "delivered" ? "Delivered without quantities." : "Not delivered yet."}</p>
+                  <p className="text-muted">
+                    {sheet.status === "delivered" || sheet.status === "credited"
+                      ? "Delivered without quantities."
+                      : sheet.status === "review"
+                        ? "Claude has taken this sheet off. You see the quantities once our desk approves them."
+                        : "Not delivered yet."}
+                  </p>
                 )}
               </div>
             </div>
@@ -207,6 +305,14 @@ function SheetDialog({ sheet, onClose }: { sheet: SheetView | null; onClose: () 
       ) : null}
     </dialog>
   );
+}
+
+function quantitySource(q: SheetView["quantities"][number]) {
+  if (q.by === "claude" && q.edited)
+    return `Claude, corrected by our reviewer${q.original ? ` (Claude had ${qty(q.original.qty)} ${q.original.unit})` : ""}`;
+  if (q.by === "claude") return "Claude, checked by our reviewer";
+  if (q.source === "ai") return "Read from the sheet text, checked by our reviewer";
+  return "Added by our reviewer";
 }
 
 export function SheetsTab({ job }: { job: JobDetailView }) {
@@ -221,6 +327,7 @@ export function SheetsTab({ job }: { job: JobDetailView }) {
 
   return (
     <div className="space-y-6">
+      <TakeoffProgress job={job} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Segmented<Filter>
           label="Filter sheets"
