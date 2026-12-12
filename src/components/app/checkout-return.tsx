@@ -34,8 +34,10 @@ function outcomeMessage(raw: unknown): string {
     parts.push("Payment received. Your prepaid sheet credits are updated.");
   }
   if (res.mode === "setup" || res.card) parts.push(`${card} is saved for your monthly invoices.`);
-  if (res.trial?.granted) parts.push(`${money(TRIAL_CREDIT_CENTS)} of free trial credits added: your first 10 sheets.`);
-  else if (res.trial?.already) parts.push("Your free trial credits were already added.");
+  // A pack bought after the trial reports the old trial as granted+already: do not announce it again.
+  const packPurchase = res.mode === "payment" || !!res.pack;
+  if (res.trial?.granted && !(packPurchase && res.trial.already)) parts.push(`${money(TRIAL_CREDIT_CENTS)} of free trial credits added: your first 10 sheets.`);
+  else if (res.trial?.already && !packPurchase) parts.push("Your free trial credits were already added.");
   else if (res.trial && res.trial.granted === false && res.trial.reason) parts.push(`No trial credits: ${res.trial.reason}`);
   return parts.length ? parts.join(" ") : "Checkout finished. Your card and credits are updated.";
 }

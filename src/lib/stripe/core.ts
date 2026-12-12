@@ -176,6 +176,9 @@ export async function createCreditGrant(input: {
       category: input.category,
       amount: { type: "monetary", monetary: { currency: "usd", value: input.amountCents } },
       applicability_config: input.prices ? { scope: { prices: input.prices.map((id) => ({ id })) } } : ALL_SCOPE,
+      // Bought credits (packs) draw down before free ones (default priority 50), so an invoice covered after buying a
+      // pack is paid with real money and counts toward Trusted, as the billing page promises.
+      ...(input.category === "paid" ? { priority: 10 } : {}),
       metadata: { app: "sheetline", ...input.metadata },
     },
     { idempotencyKey: input.idempotencyKey },
