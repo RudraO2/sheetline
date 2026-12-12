@@ -9,7 +9,7 @@ import { dateOnly, dateTime, meterLabel, money, moneyShort, period, plural, disp
 import { PACK_SHEETS } from "@/lib/domain/pricing";
 import { cn } from "@/lib/client/cn";
 import { Button } from "@/components/ui/button";
-import { Card, CardHeader, PageHeader, Stat } from "@/components/ui/card";
+import { Card, CardHeader, Disclosure, PageHeader, Stat } from "@/components/ui/card";
 import { Chip } from "@/components/ui/chip";
 import { inputClass } from "@/components/ui/field";
 import { EmptyState, ErrorState, Notice, Skeleton, TableSkeleton } from "@/components/ui/states";
@@ -589,23 +589,39 @@ export function Billing() {
               <Stat label="Next invoice" value={billing.period.end ? dateOnly(billing.period.end) : "–"} hint="End of billing period" />
             </Card>
           </div>
-          <TierCard billing={billing} workspace={workspace} />
           <div className="grid grid-cols-1 gap-6 xl:grid-cols-[1.35fr_1fr]">
-            <UsageCard billing={billing} />
             <BillSoFarCard billing={billing} />
+            <CreditsCard billing={billing} actions={actions} />
           </div>
-          <CreditsCard billing={billing} actions={actions} />
           <InvoicesCard billing={billing} />
-          <div className="grid grid-cols-1 gap-6 xl:grid-cols-[1fr_1.2fr]">
-            <BudgetCard key={billing.budget.alertId ?? "none"} billing={billing} />
-            <Card>
-              <CardHeader
-                title="Stripe events"
-                description="What Stripe told us about this customer, newest first. Refreshes every few seconds."
-                actions={<span className="inline-flex items-center gap-1.5 text-[12px] text-muted"><span className="size-1.5 animate-pulse rounded-full bg-ok" aria-hidden />Live</span>}
-              />
-              <EventsFeed events={billing.events} max={15} />
-            </Card>
+          <div className="grid grid-cols-1 gap-3">
+            <Disclosure
+              bare
+              summary="Your plan and spending cap"
+              hint={billing.tier === "trusted" ? "Trusted: billed after delivery" : "Prepaid: credits first"}
+            >
+              <TierCard billing={billing} workspace={workspace} />
+            </Disclosure>
+            <Disclosure bare summary="Usage by meter, checked against Stripe" hint="Our ledger next to Stripe's count">
+              <UsageCard billing={billing} />
+            </Disclosure>
+            <Disclosure
+              bare
+              summary="Monthly sheet budget"
+              hint={billing.budget.sheets ? `${billing.budget.sheets} sheets` : "Not set"}
+            >
+              <BudgetCard key={billing.budget.alertId ?? "none"} billing={billing} />
+            </Disclosure>
+            <Disclosure bare summary="Stripe events" hint={`${billing.events.length} recent, live`}>
+              <Card>
+                <CardHeader
+                  title="Stripe events"
+                  description="What Stripe told us about this customer, newest first. Refreshes every few seconds."
+                  actions={<span className="inline-flex items-center gap-1.5 text-[12px] text-muted"><span className="size-1.5 animate-pulse rounded-full bg-ok" aria-hidden />Live</span>}
+                />
+                <EventsFeed events={billing.events} max={15} />
+              </Card>
+            </Disclosure>
           </div>
         </div>
       )}

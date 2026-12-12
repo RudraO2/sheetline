@@ -1,21 +1,21 @@
 @import "tailwindcss";
 
-/* Sheetline design tokens. Light theme, one accent (blueprint blue), muted status colors. */
+/* Sheetline design tokens. Warm neutral light theme, one brand blue, muted status colors. */
 @theme {
-  --color-canvas: #f6f7f9;
+  --color-canvas: #f7f6f3;
   --color-surface: #ffffff;
-  --color-sunken: #f1f3f6;
-  --color-line: #e3e6eb;
-  --color-line-strong: #cbd1da;
-  --color-ink: #0e1726;
-  --color-ink-2: #344054;
-  --color-muted: #586274;
-  --color-faint: #8a93a3;
+  --color-sunken: #f2f1ed;
+  --color-line: #e6e4de;
+  --color-line-strong: #d3d0c8;
+  --color-ink: #16181d;
+  --color-ink-2: #3a3e47;
+  --color-muted: #5f636b;
+  --color-faint: #94979d;
 
-  --color-accent: #1f5fd1;
-  --color-accent-hover: #1a50b2;
-  --color-accent-soft: #edf3fd;
-  --color-accent-line: #c3d5f5;
+  --color-accent: #2f55e4;
+  --color-accent-hover: #2445c4;
+  --color-accent-soft: #eef1fd;
+  --color-accent-line: #c9d2f8;
 
   --color-ok: #08703f;
   --color-ok-soft: #ecfbf3;
@@ -27,7 +27,7 @@
   --color-bad-soft: #fef3f2;
   --color-bad-line: #f6c7c1;
 
-  --shadow-card: 0 1px 2px rgb(16 24 40 / 0.04), 0 1px 3px rgb(16 24 40 / 0.06);
+  --shadow-card: 0 1px 2px rgb(22 24 29 / 0.04), 0 2px 8px rgb(22 24 29 / 0.04);
   --shadow-pop: 0 4px 16px rgb(16 24 40 / 0.1), 0 1px 3px rgb(16 24 40 / 0.08);
 
   --animate-fade-in: fade-in 240ms ease-out;
@@ -92,4 +92,19 @@ body {
     animation-duration: 1ms !important;
     transition-duration: 1ms !important;
   }
+}
+
+/* Progressive disclosure: <details class="disclosure"> */
+details.disclosure > summary {
+  list-style: none;
+  cursor: pointer;
+}
+details.disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+details.disclosure > summary .disclosure-chevron {
+  transition: transform 160ms ease;
+}
+details.disclosure[open] > summary .disclosure-chevron {
+  transform: rotate(90deg);
 }

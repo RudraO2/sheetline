@@ -2,7 +2,7 @@ import type { HTMLAttributes, ReactNode } from "react";
 import { cn } from "@/lib/client/cn";
 
 export function Card({ className, ...rest }: HTMLAttributes<HTMLElement>) {
-  return <section className={cn("rounded-lg border border-line bg-surface shadow-card", className)} {...rest} />;
+  return <section className={cn("rounded-xl border border-line bg-surface shadow-card", className)} {...rest} />;
 }
 
 export function CardHeader({
@@ -72,10 +72,62 @@ export function PageHeader({
     <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
       <div className="min-w-0">
         {eyebrow ? <div className="mb-1 text-[13px] text-muted">{eyebrow}</div> : null}
-        <h1 className="text-[22px] font-semibold tracking-tight text-ink">{title}</h1>
+        <h1 className="text-[24px] font-semibold tracking-tight text-ink">{title}</h1>
         {description ? <div className="mt-1 max-w-3xl text-[14px] text-muted">{description}</div> : null}
       </div>
       {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
     </div>
+  );
+}
+
+/**
+ * Progressive disclosure: a summary line that opens to show details only when asked.
+ * Use for anything a person does not need to decide the next step.
+ */
+export function Disclosure({
+  summary,
+  hint,
+  defaultOpen = false,
+  bare = false,
+  className,
+  children,
+}: {
+  summary: ReactNode;
+  hint?: ReactNode;
+  defaultOpen?: boolean;
+  /** Bare: no frame of its own, for wrapping a Card that already has one. */
+  bare?: boolean;
+  className?: string;
+  children: ReactNode;
+}) {
+  if (bare) {
+    return (
+      <details className={cn("disclosure group", className)} open={defaultOpen || undefined}>
+        <summary className="flex items-center justify-between gap-3 rounded-xl border border-line bg-surface px-5 py-3.5 text-[14px] font-medium text-ink shadow-card hover:bg-sunken/60 group-open:mb-3">
+          <span className="flex min-w-0 items-center gap-2">
+            <svg className="disclosure-chevron size-4 shrink-0 text-faint" viewBox="0 0 16 16" fill="none" aria-hidden>
+              <path d="M6 4l4 4-4 4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            <span className="truncate">{summary}</span>
+          </span>
+          {hint ? <span className="shrink-0 text-[13px] font-normal text-muted">{hint}</span> : null}
+        </summary>
+        {children}
+      </details>
+    );
+  }
+  return (
+    <details className={cn("disclosure group rounded-xl border border-line bg-surface", className)} open={defaultOpen || undefined}>
+      <summary className="flex items-center justify-between gap-3 rounded-xl px-5 py-3.5 text-[14px] font-medium text-ink hover:bg-sunken/60">
+        <span className="flex min-w-0 items-center gap-2">
+          <svg className="disclosure-chevron size-4 shrink-0 text-faint" viewBox="0 0 16 16" fill="none" aria-hidden>
+            <path d="M6 4l4 4-4 4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+          <span className="truncate">{summary}</span>
+        </span>
+        {hint ? <span className="shrink-0 text-[13px] font-normal text-muted">{hint}</span> : null}
+      </summary>
+      <div className="border-t border-line px-5 py-4">{children}</div>
+    </details>
   );
 }

@@ -137,6 +137,48 @@ function Header({ job }: { job: JobDetailView }) {
   );
 }
 
+/** One line that says what happens next on this job, so nobody has to read the whole page to know. */
+function NextStep({ job, isDraft, onOpen }: { job: JobDetailView; isDraft: boolean; onOpen: (tab: TabKey) => void }) {
+  const work = job.sheets.filter((s) => s.tradeRelevant && s.kind !== "narrative" && s.status !== "excluded" && s.status !== "unchanged");
+  const working = work.filter((s) => s.status === "queued" || s.status === "in_progress").length;
+  const review = work.filter((s) => s.status === "review").length;
+  const done = work.filter((s) => s.status === "delivered" || s.status === "credited").length;
+  let title: string;
+  let detail: string;
+  let action: { label: string; tab: TabKey } | null = null;
+  if (isDraft) {
+    title = "Check the sheet list and submit";
+    detail = "Only sheets that matter for your trade are priced. Nothing is charged until our desk approves a sheet.";
+  } else if (working > 0) {
+    title = `Claude is taking off ${plural(working, "sheet", "sheets")}`;
+    detail = "This usually takes under a minute per sheet. Each one then goes to our estimating desk for review.";
+    action = { label: "Watch progress", tab: "sheets" };
+  } else if (review > 0) {
+    title = `${plural(review, "sheet is", "sheets are")} with our estimating desk`;
+    detail = "An estimator proofreads each takeoff. You are billed for a sheet only when they approve it.";
+    action = { label: "See sheets", tab: "sheets" };
+  } else if (work.length > 0 && done === work.length) {
+    title = "All sheets delivered";
+    detail = "Got an addendum from the architect? Upload it and pay only for the sheets it replaces.";
+    action = { label: "Add an addendum", tab: "addenda" };
+  } else {
+    return null;
+  }
+  return (
+    <Card className="mt-5 flex flex-wrap items-center justify-between gap-4 border-accent-line bg-accent-soft/50 px-5 py-4">
+      <div className="min-w-0">
+        <div className="text-[15px] font-semibold text-ink">{title}</div>
+        <div className="mt-0.5 text-[13px] text-muted">{detail}</div>
+      </div>
+      {action ? (
+        <Button variant="primary" size="sm" onClick={() => onOpen(action.tab)}>
+          {action.label}
+        </Button>
+      ) : null}
+    </Card>
+  );
+}
+
 export function JobDetail() {
   const params = useParams<{ id: string }>();
   const id = params?.id ?? null;
@@ -172,6 +214,8 @@ export function JobDetail() {
   return (
     <>
       <Header job={job} />
+      <NextStep job={job} isDraft={isDraft} onOpen={setTab} />
+      <div className="h-6" />
       <RepairPanel job={job} />
       {isDraft ? (
         <div className="mb-8">

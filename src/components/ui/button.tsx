@@ -7,7 +7,7 @@ type Variant = "primary" | "secondary" | "ghost" | "danger" | "quiet";
 type Size = "xs" | "sm" | "md" | "lg";
 
 const base =
-  "inline-flex items-center justify-center gap-1.5 rounded-md font-medium whitespace-nowrap select-none transition-colors disabled:cursor-not-allowed disabled:opacity-55 aria-disabled:pointer-events-none aria-disabled:opacity-55";
+  "inline-flex items-center justify-center gap-1.5 rounded-lg font-medium whitespace-nowrap select-none transition-colors disabled:cursor-not-allowed disabled:opacity-55 aria-disabled:pointer-events-none aria-disabled:opacity-55";
 
 const variants: Record<Variant, string> = {
   primary: "bg-accent text-white shadow-[0_1px_0_rgb(16_24_40/0.12)] hover:bg-accent-hover",
@@ -21,7 +21,7 @@ const sizes: Record<Size, string> = {
   xs: "h-6 px-2 text-[12px]",
   sm: "h-8 px-2.5 text-[13px]",
   md: "h-9 px-3.5 text-[14px]",
-  lg: "h-11 px-5 text-[15px]",
+  lg: "h-11 px-5 text-[15px] rounded-xl",
 };
 
 export function buttonClass(variant: Variant = "secondary", size: Size = "md", className?: string) {
