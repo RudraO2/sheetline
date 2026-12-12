@@ -23,6 +23,8 @@ Read this once fully, then use it as a cheat sheet. Part 1 is the product, Part 
 4. When an addendum comes, we read the architect's letter, quote their exact words, compare old and new drawings pixel by pixel, outline what moved, and bill only the replaced sheets at $3 each. Spec-only addenda cost $0.
 5. A sheet delivered late is credited back automatically.
 
+**Global:** the rate card exists in 8 currencies (USD, GBP, EUR, AUD, CAD, AED, SGD, NZD). At onboarding the customer picks their country (any country except India); that sets their currency, units (feet in the US, metres elsewhere) and trade word ("drywall" in the US and Canada, "plasterboard" in the UK, Australia, New Zealand, Ireland). Second demo persona: **Try it as a UK contractor** (Northgate Plasterboard, Manchester, billed in GBP, metric takeoffs). UK prices: £5 first takeoff (tiers to £4), £3 revised sheet, pack £200.
+
 **Who pays:** subcontractors outside India (drywall and paint first; US, UK, Canada, Australia, UAE, Europe...). They bid 10 to 20 jobs a month.
 
 **Prices:** $6 per sheet for the first takeoff (sheets 1-100 in a month), $5 (101-300), $4 (301+). $3 per revised sheet. +$2 per sheet for 24-hour rush. A 50-sheet pack costs $250. First 10 sheets free, once per card.
@@ -48,6 +50,11 @@ Think of Stripe Billing as: **you tell Stripe what happened (usage), Stripe work
 - **What:** A Product is what you sell ("Sheetline takeoff"). A Price says how much and how often. Prices can be one-time or recurring, flat or per unit.
 - **In Sheetline:** one product, four prices: takeoff sheet (tiered), revised sheet ($3), rush sheet ($2), and the one-time 50-sheet pack ($250). Each has a lookup key (`sl_takeoff_sheet`, `sl_revised_sheet`, `sl_rush_sheet`, `sl_pack_50`).
 - **Say:** "The takeoff price is graduated: the first 100 sheets in a month are $6, the next 200 are $5, after that $4. So loyal heavy users pay less per sheet."
+
+### Multi-currency prices
+- **What:** a Price has one currency. Stripe also has "currency options" on one price, but Quotes cannot use them, so we create one set of prices per currency (lookup keys per currency).
+- **In Sheetline:** the workspace's country picks the currency; the Quote, subscription, credit grants, pack and invoices all use it. Verified in the sandbox: a GBP month ended with an invoice of £19.00, £15.00 paid by credits, £4.00 charged to the card.
+- **Say:** "A UK plasterer sees pounds on the rate card, in Checkout and on the invoice. Same meters, same rules."
 
 ### Graduated vs volume tiers
 - **Graduated (ours):** each tier's sheets are charged at that tier's rate. 150 sheets = 100 x $6 + 50 x $5.
