@@ -1,6 +1,8 @@
 // GET /api/workspace -> { workspace, setupError, clockNow }
-// PATCH /api/workspace { companyName?, contactName?, email?, address? } -> { workspace, stripeSynced, stripeError }
-// Owner: Data. The billing address must be outside India (Indian export rule).
+// PATCH /api/workspace { companyName?, contactName?, email?, address?, unitSystem? }
+//   -> { workspace, stripeSynced, stripeError, currencyChanged, currencyLocked }
+// Owner: Data. The billing address must be outside India (Indian export rule). A new country changes the billing currency
+// (and the default takeoff units) only until the rate card is accepted; then the currency is fixed.
 import { z } from "zod";
 import { ok, readJson, route, sessionWorkspace } from "@/lib/domain/http";
 import { addressSchema } from "@/lib/domain/schemas";
@@ -24,11 +26,18 @@ const patchSchema = z.object({
   contactName: z.string().trim().max(120).nullable().optional(),
   email: z.email("Enter a valid email address").max(200).nullable().optional(),
   address: addressSchema.optional(),
+  unitSystem: z.enum(["imperial", "metric"]).optional(),
 });
 
 export const PATCH = route(async (req) => {
   const ws = await sessionWorkspace();
   const body = await readJson(req, patchSchema);
   const res = await updateProfile(ws, body);
-  return ok({ workspace: toWorkspaceView(res.ws), stripeSynced: res.stripeSynced, stripeError: res.stripeError });
+  return ok({
+    workspace: toWorkspaceView(res.ws),
+    stripeSynced: res.stripeSynced,
+    stripeError: res.stripeError,
+    currencyChanged: res.currencyChanged,
+    currencyLocked: res.currencyLocked,
+  });
 });

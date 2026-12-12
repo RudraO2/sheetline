@@ -14,9 +14,10 @@ import type {
 
 // ---------- Stripe (implemented in src/lib/stripe/index.ts) ----------
 export type StripeContracts = {
-  /** Creates a Stripe customer (US address, USD) on a NEW test clock frozen at now, plus a finalized Quote with the three metered prices. */
+  /** Creates a Stripe customer (address outside India) on a NEW test clock frozen at now, plus a finalized Quote with the three metered prices in `currency` (default usd). */
   stripeCreateCustomerWithClockAndQuote(input: {
     workspaceId: string;
+    currency?: string;
     companyName: string;
     contactName: string | null;
     email: string | null;
@@ -38,7 +39,7 @@ export type StripeContracts = {
     identifier: string;
   }): Promise<{ ok: boolean; error?: string; timestamp: number }>;
 
-  /** Credits the customer can still spend this period, in cents (Stripe credit balance summary, available balance, USD). */
+  /** Credits the customer can still spend this period, in minor units of the workspace currency (Stripe credit balance summary). */
   stripeAvailableCreditCents(customerId: string): Promise<number>;
 
   /** Credits back a late sheet: promotional credit grant scoped to the meter's price if the period is open, else a credit note on the invoice. */

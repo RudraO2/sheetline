@@ -20,7 +20,21 @@ import { errorText, withTimeout } from "../domain/util";
 import type { PageText, SheetIndexEntry, TakeoffSuggestion } from "../types";
 import { claudeAutoTakeoff, claudeVisionAvailable, CLAUDE_VISION_MODEL } from "../ai/claude";
 import { extractTakeoffFacts, factsDigest, heuristicSuggestions } from "../takeoff/assist";
-import { buildAutoLines } from "../takeoff/auto";
+import { buildAutoLines, type Units } from "../takeoff/auto";
+import { tradeWords } from "../domain/locale";
+
+/** The workspace's takeoff units and board word, through the sheet's job. Imperial drywall when anything is missing. */
+async function workspaceUnits(jobId: string): Promise<{ units: Units; boardWord: string }> {
+  const { data: job } = await db().from("jobs").select("workspace_id").eq("id", jobId).maybeSingle();
+  const wsId = (job as { workspace_id: string } | null)?.workspace_id;
+  if (!wsId) return { units: "imperial", boardWord: "drywall" };
+  const { data: ws } = await db().from("workspaces").select("unit_system, address").eq("id", wsId).maybeSingle();
+  const row = ws as { unit_system: string | null; address: { country?: string } | null } | null;
+  return {
+    units: row?.unit_system === "metric" ? "metric" : "imperial",
+    boardWord: tradeWords(row?.address?.country ?? null).board,
+  };
+}
 
 /** A run older than this that is still "running" was cut off (server stopped); it may be claimed again. */
 export const STALE_MS = 6 * 60_000;
@@ -95,12 +109,31 @@ export async function runTakeoff(sheetId: string): Promise<{ ok: boolean; lines:
     const buf = Buffer.from(await img.arrayBuffer());
     if (buf.length > MAX_IMAGE_BYTES) throw new Error(`The drawing image is ${(buf.length / 1e6).toFixed(1)} MB, above the 3.7 MB we can send. Take this sheet off by hand.`);
 
-    const result = await withTimeout(claudeAutoTakeoff({ pngBase64: buf.toString("base64"), sheet, textFacts, factsDigest: digest }), RUN_TIMEOUT_MS, "Claude takeoff");
-    const built = buildAutoLines({ partitions: result.partitions, items: result.items, wallHeightFt: result.wallHeightFt, wallHeightBasis: result.wallHeightBasis, model: result.model });
+    const { units, boardWord } = await workspaceUnits(s.job_id);
+    const result = await withTimeout(
+      claudeAutoTakeoff({ pngBase64: buf.toString("base64"), sheet, textFacts, factsDigest: digest, units }),
+      RUN_TIMEOUT_MS,
+      "Claude takeoff",
+    );
+    const built = buildAutoLines({
+      partitions: result.partitions,
+      items: result.items,
+      wallHeightFt: result.wallHeightFt,
+      wallHeightM: result.wallHeightM ?? null,
+      wallHeightBasis: result.wallHeightBasis,
+      model: result.model,
+      units,
+      boardWord: units === "metric" ? boardWord : undefined,
+    });
+    const metric = units === "metric";
     const ms = Date.now() - t0;
     const summary: AiSummary = {
       wallHeightFt: built.wallHeightFt,
-      wallHeightBasis: built.defaulted ? `Not on the sheet; ${built.wallHeightFt} ft default used. ${result.wallHeightBasis}`.trim() : result.wallHeightBasis,
+      wallHeightM: metric ? built.wallHeightM : null,
+      units,
+      wallHeightBasis: built.defaulted
+        ? `Not on the sheet; ${metric ? `${built.wallHeightM} m` : `${built.wallHeightFt} ft`} default used. ${result.wallHeightBasis}`.trim()
+        : result.wallHeightBasis,
       wallHeightDefaulted: built.defaulted,
       scaleUsed: result.scaleUsed,
       sheetKind: result.sheetKind,
@@ -128,7 +161,7 @@ export async function runTakeoff(sheetId: string): Promise<{ ok: boolean; lines:
     const assist = {
       suggestions: built.lines
         .filter((l) => !l.meta.derived)
-        .map((l): TakeoffSuggestion => ({ item: l.item, unit: (["LF", "SF", "EA", "BOARDS", "GAL"].includes(l.unit) ? l.unit : "EA") as TakeoffSuggestion["unit"], qty: l.qty, basis: `Seen on the drawing by Claude: ${l.meta.basis}`, confidence: l.meta.confidence ?? "medium" })),
+        .map((l): TakeoffSuggestion => ({ item: l.item, unit: (["LF", "SF", "EA", "BOARDS", "GAL", "M", "M2", "L"].includes(l.unit) ? l.unit : "EA") as TakeoffSuggestion["unit"], qty: l.qty, basis: `Seen on the drawing by Claude: ${l.meta.basis}`, confidence: l.meta.confidence ?? "medium" })),
       source: "ai",
       model: result.model,
       error: null,

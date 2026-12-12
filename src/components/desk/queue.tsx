@@ -5,8 +5,7 @@ import { useRouter } from "next/navigation";
 import { ChevronRight, Inbox, RefreshCw, Search } from "lucide-react";
 import type { DeskSheetView } from "@/lib/types";
 import { useDeskQueue, useSandboxNow, useWorkspace } from "@/lib/client/hooks";
-import { dateTime, dueState, meterLabel, money, plural, sheetLabel, spanLabel, type DueState } from "@/lib/client/format";
-import { RUSH_SHEET_CENTS } from "@/lib/domain/pricing";
+import { dateTime, dueState, meterLabel, money, plural, sheetLabel, spanLabel, type DueState, displayRates } from "@/lib/client/format";
 import { cn } from "@/lib/client/cn";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Card, CardHeader, PageHeader, Stat } from "@/components/ui/card";
@@ -130,7 +129,7 @@ export function DeskQueue() {
       if (st === "late") late++;
       if (st === "soon") risk++;
       if (s.priceCents != null) {
-        cents += s.priceCents + (s.rush ? RUSH_SHEET_CENTS : 0);
+        cents += s.priceCents + (s.rush ? displayRates().rushCents : 0);
         priced++;
       }
     }
@@ -344,7 +343,7 @@ export function DeskQueue() {
                       <div className="font-mono text-[13px] text-ink tabular">{money(s.priceCents)}</div>
                       <div className="text-[11px] text-muted">
                         {s.kind === "revised" ? meterLabel("sheets_revised") : meterLabel("sheets_taken_off")}
-                        {s.rush ? ` + ${money(RUSH_SHEET_CENTS)} rush` : ""}
+                        {s.rush ? ` + ${money(displayRates().rushCents)} rush` : ""}
                       </div>
                     </TD>
                     <TD>

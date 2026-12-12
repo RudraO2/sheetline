@@ -30,7 +30,57 @@
     "sheets_revised": "price_1UlSxRSIOeH9eix5dLFneOt3",
     "rush_sheets": "price_1UlSxSSIOeH9eix5Zbe4x7kU"
   },
+  "currencyPrices": {
+    "usd": {
+      "sheets_taken_off": "price_1UlSxQSIOeH9eix5RGJexvEq",
+      "sheets_revised": "price_1UlSxRSIOeH9eix5dLFneOt3",
+      "rush_sheets": "price_1UlSxSSIOeH9eix5Zbe4x7kU",
+      "pack": "price_1UlSxTSIOeH9eix5PFRJynzz"
+    },
+    "gbp": {
+      "sheets_taken_off": "price_1UlijSSIOeH9eix5jZKnj543",
+      "sheets_revised": "price_1UlijTSIOeH9eix58vW3zE1x",
+      "rush_sheets": "price_1UlijTSIOeH9eix5QBR9oLL4",
+      "pack": "price_1UlijUSIOeH9eix5ITXtBIEI"
+    },
+    "eur": {
+      "sheets_taken_off": "price_1UlijVSIOeH9eix5SrwI1ZJ5",
+      "sheets_revised": "price_1UlijVSIOeH9eix5g3c3YITU",
+      "rush_sheets": "price_1UlijWSIOeH9eix5UOsiIMyC",
+      "pack": "price_1UlijXSIOeH9eix5vR4xwzaw"
+    },
+    "aud": {
+      "sheets_taken_off": "price_1UlijXSIOeH9eix5gwIGg1UA",
+      "sheets_revised": "price_1UlijYSIOeH9eix5JQfLqVZK",
+      "rush_sheets": "price_1UlijZSIOeH9eix5CB1mrktB",
+      "pack": "price_1UlijaSIOeH9eix5wQt8qKPd"
+    },
+    "cad": {
+      "sheets_taken_off": "price_1UlijaSIOeH9eix5jhE1hK58",
+      "sheets_revised": "price_1UlijbSIOeH9eix57l24CCuJ",
+      "rush_sheets": "price_1UlijbSIOeH9eix5wsyzQZQU",
+      "pack": "price_1UlijcSIOeH9eix5PFCk889G"
+    },
+    "aed": {
+      "sheets_taken_off": "price_1UlijdSIOeH9eix55pMsIvpA",
+      "sheets_revised": "price_1UlijdSIOeH9eix5WJnSjCBd",
+      "rush_sheets": "price_1UlijeSIOeH9eix51sfTohWl",
+      "pack": "price_1UlijfSIOeH9eix5txFkMZS6"
+    },
+    "sgd": {
+      "sheets_taken_off": "price_1UlijfSIOeH9eix5loO5ntAI",
+      "sheets_revised": "price_1UlijgSIOeH9eix5RPCgc84I",
+      "rush_sheets": "price_1UlijhSIOeH9eix59KmKpCqG",
+      "pack": "price_1UlijhSIOeH9eix5U19Bft2a"
+    },
+    "nzd": {
+      "sheets_taken_off": "price_1UlijiSIOeH9eix5A8sDTzfi",
+      "sheets_revised": "price_1UlijjSIOeH9eix52yH7hE3M",
+      "rush_sheets": "price_1UlijjSIOeH9eix53EGQ732H",
+      "pack": "price_1UlijkSIOeH9eix52lqAhZAc"
+    }
+  },
   "paymentMethodConfigurationId": "pmc_1UlSxUSIOeH9eix5JfuQI3qG",
   "portalConfigurationId": "bpc_1UlSxUSIOeH9eix5Bdjm06hK",
-  "updatedAt": "2026-12-11T12:30:26.632Z"
+  "updatedAt": "2026-12-12T05:20:50.309Z"
 }

@@ -1,14 +1,25 @@
 // Display helpers shared by every screen. Pure functions, safe on server and client.
-import { formatUsd, METER_LABELS } from "@/lib/domain/pricing";
+import { formatMoney, formatMoneyShort, formatUsd, METER_LABELS, rateCard, toCurrency, type Currency } from "@/lib/domain/pricing";
 import type { Meter } from "@/lib/types";
 
 export { formatUsd };
 
-export const money = (cents: number | null | undefined) => (cents == null ? "–" : formatUsd(cents));
+// The billing currency of the workspace open in this browser. Set on the client when the workspace loads
+// (useWorkspace); money() and displayRates() use it when no currency is passed. Stays usd on the server.
+let displayCurrency: Currency = "usd";
+export function setDisplayCurrency(c: string | null | undefined) {
+  if (typeof window !== "undefined") displayCurrency = toCurrency(c);
+}
+export const getDisplayCurrency = () => displayCurrency;
 
-/** "$6" for whole dollars, "$6.50" otherwise. Used in short labels like "$3: re-takeoff". */
-export const moneyShort = (cents: number) =>
-  cents % 100 === 0 ? `$${(cents / 100).toLocaleString("en-US")}` : formatUsd(cents);
+/** The rate card in the workspace's currency (or the one given). */
+export const displayRates = (currency?: string | null) => rateCard(currency ?? displayCurrency);
+
+export const money = (cents: number | null | undefined, currency?: string | null) =>
+  cents == null ? "–" : formatMoney(cents, currency ?? displayCurrency);
+
+/** "$6" for whole amounts, "$6.50" otherwise. Used in short labels like "$3: re-takeoff". */
+export const moneyShort = (cents: number, currency?: string | null) => formatMoneyShort(cents, currency ?? displayCurrency);
 
 export const meterLabel = (meter: Meter | string | null | undefined) =>
   meter && meter in METER_LABELS ? METER_LABELS[meter as Meter] : meter ?? "Not metered";

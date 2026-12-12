@@ -13,12 +13,13 @@ import {
 } from "@/lib/client/api";
 import { revalidate, setCache } from "@/lib/client/use-get";
 import { useBilling, useWorkspace } from "@/lib/client/hooks";
-import { COUNTRIES, NEEDS_STATE } from "@/lib/client/countries";
-import { money, timeOnly } from "@/lib/client/format";
-import { PACK_PRICE_CENTS, PACK_SHEETS, TRIAL_CREDIT_CENTS } from "@/lib/domain/pricing";
+import { COUNTRIES, PINNED_COUNTRY_COUNT, addressFormat, currencyForCountry, tradeWords } from "@/lib/client/countries";
+import { postalOptional } from "@/lib/domain/locale";
+import { timeOnly } from "@/lib/client/format";
+import { CURRENCY_NAMES, PACK_SHEETS, TRIAL_SHEETS, formatMoney, rateCard, toCurrency } from "@/lib/domain/pricing";
 import { cn } from "@/lib/client/cn";
 import { setupState } from "@/components/app/setup";
-import { RateTable, TRIAL_SHEETS } from "@/components/pricing/rate-table";
+import { RateTable } from "@/components/pricing/rate-table";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Card, PageHeader } from "@/components/ui/card";
 import { SelectField, TextField } from "@/components/ui/field";
@@ -107,15 +108,18 @@ function draftFrom(ws: WorkspaceView): AddressDraft {
 
 function validate(d: AddressDraft): Partial<Record<keyof AddressDraft, string>> {
   const e: Partial<Record<keyof AddressDraft, string>> = {};
+  const f = addressFormat(d.country);
   if (!d.companyName.trim()) e.companyName = "Enter the company name that goes on invoices.";
   if (!/^\S+@\S+\.\S+$/.test(d.email.trim())) e.email = "Enter an email address for invoices and receipts.";
   if (!d.line1.trim()) e.line1 = "Enter the street address.";
-  if (!d.city.trim()) e.city = "Enter the city.";
-  if (NEEDS_STATE.has(d.country) && !d.state.trim()) e.state = "Enter the state or province.";
-  if (!d.postal_code.trim()) e.postal_code = "Enter the postal code.";
+  if (!d.city.trim()) e.city = `Enter the ${f.cityLabel.toLowerCase()}.`;
+  if (!f.stateHidden && f.stateRequired && !d.state.trim()) e.state = `Enter the ${f.stateLabel.toLowerCase()}.`;
+  if (!f.postalHidden && !postalOptional(d.country) && !d.postal_code.trim()) e.postal_code = `Enter the ${f.postalLabel.toLowerCase()}.`;
   if (!d.country || d.country === "IN") e.country = "The billing country must be outside India.";
   return e;
 }
+
+const currencyLabel = (c: string) => `${CURRENCY_NAMES[toCurrency(c)]} (${toCurrency(c).toUpperCase()})`;
 
 function AddressForm({ workspace }: { workspace: WorkspaceView }) {
   const [d, setD] = useState<AddressDraft>(() => draftFrom(workspace));
@@ -126,7 +130,9 @@ function AddressForm({ workspace }: { workspace: WorkspaceView }) {
   const [error, setError] = useState<string | null>(null);
   const errors = touched ? validate(d) : {};
   const set = (k: keyof AddressDraft) => (e: { target: { value: string } }) => {
-    setD((prev) => ({ ...prev, [k]: e.target.value }));
+    const v = e.target.value;
+    // State and postal code are written differently in every country: start them empty after a country change.
+    setD((prev) => (k === "country" && v !== prev.country ? { ...prev, country: v, state: "", postal_code: "" } : { ...prev, [k]: v }));
     setSavedAt(null);
   };
 
@@ -137,6 +143,7 @@ function AddressForm({ workspace }: { workspace: WorkspaceView }) {
     setSaving(true);
     setError(null);
     try {
+      const f = addressFormat(d.country);
       const res = await patchWorkspace({
         companyName: d.companyName.trim(),
         contactName: d.contactName.trim() || undefined,
@@ -145,13 +152,14 @@ function AddressForm({ workspace }: { workspace: WorkspaceView }) {
           line1: d.line1.trim(),
           line2: d.line2.trim() || undefined,
           city: d.city.trim(),
-          state: d.state.trim(),
-          postal_code: d.postal_code.trim(),
+          state: f.stateHidden ? "" : d.state.trim(),
+          postal_code: f.postalHidden ? "" : d.postal_code.trim(),
           country: d.country,
         },
       });
       if (res.workspace) setCache("/api/workspace", res);
       else await revalidate("/api/workspace");
+      if (res.currencyChanged) await revalidate("/api/billing");
       setSavedAt(Date.now());
       setStripeWarning(res.stripeSynced === false ? res.stripeError || "Stripe did not accept the update." : null);
     } catch (err) {
@@ -160,6 +168,39 @@ function AddressForm({ workspace }: { workspace: WorkspaceView }) {
       setSaving(false);
     }
   }
+
+  const f = addressFormat(d.country);
+  // Stripe fixes a customer's currency at the first subscription, so after the rate card is accepted it stays.
+  const currencyLocked = !!workspace.subscriptionId;
+  const nextCurrency = currencyForCountry(d.country);
+  const currencyWillChange = !currencyLocked && nextCurrency !== toCurrency(workspace.currency);
+  const cityField = (
+    <TextField key="city" label={f.cityLabel} value={d.city} onChange={set("city")} error={errors.city} autoComplete="address-level2" />
+  );
+  const stateField = f.stateHidden ? null : (
+    <TextField
+      key="state"
+      label={f.stateLabel}
+      value={d.state}
+      onChange={set("state")}
+      error={errors.state}
+      autoComplete="address-level1"
+    />
+  );
+  const postalField = f.postalHidden ? null : (
+    <TextField
+      key="postal"
+      label={f.postalLabel}
+      value={d.postal_code}
+      onChange={set("postal_code")}
+      error={errors.postal_code}
+      autoComplete="postal-code"
+      placeholder={f.postalPlaceholder || undefined}
+    />
+  );
+  const placeRow = f.order
+    .map((k) => (k === "city" ? cityField : k === "state" ? stateField : postalField))
+    .filter((x) => x !== null);
 
   return (
     <form onSubmit={onSubmit} noValidate className="space-y-4">
@@ -176,28 +217,53 @@ function AddressForm({ workspace }: { workspace: WorkspaceView }) {
           wrapClassName="sm:col-span-2"
           hint="Stripe sends invoices and receipts here. In the sandbox no email leaves Stripe."
         />
-        <TextField label="Street address" value={d.line1} onChange={set("line1")} error={errors.line1} autoComplete="address-line1" />
-        <TextField label="Suite or unit" value={d.line2} onChange={set("line2")} autoComplete="address-line2" hint="Optional" />
-        <TextField label="City" value={d.city} onChange={set("city")} error={errors.city} autoComplete="address-level2" />
-        <div className="grid grid-cols-2 gap-4">
-          <TextField label="State" value={d.state} onChange={set("state")} error={errors.state} autoComplete="address-level1" />
-          <TextField label="Postal code" value={d.postal_code} onChange={set("postal_code")} error={errors.postal_code} autoComplete="postal-code" />
-        </div>
         <SelectField
           label="Country"
           value={d.country}
           onChange={set("country")}
           error={errors.country}
           autoComplete="country"
-          hint="Billing addresses in India are not accepted: this is an export service."
+          hint="Any country except India: this is an export service, and Stripe India needs a billing address outside India."
           wrapClassName="sm:col-span-2"
         >
-          {COUNTRIES.map((c) => (
+          {COUNTRIES.slice(0, PINNED_COUNTRY_COUNT).map((c) => (
+            <option key={c.code} value={c.code}>
+              {c.name}
+            </option>
+          ))}
+          <option disabled value="">
+            ──────────
+          </option>
+          {COUNTRIES.slice(PINNED_COUNTRY_COUNT).map((c) => (
             <option key={c.code} value={c.code}>
               {c.name}
             </option>
           ))}
         </SelectField>
+        <TextField label="Street address" value={d.line1} onChange={set("line1")} error={errors.line1} autoComplete="address-line1" />
+        <TextField label="Building, suite or unit" value={d.line2} onChange={set("line2")} autoComplete="address-line2" hint="Optional" />
+        <div className={cn("grid gap-4 sm:col-span-2", placeRow.length === 3 ? "grid-cols-1 sm:grid-cols-3" : "grid-cols-1 sm:grid-cols-2")}>
+          {placeRow}
+        </div>
+        {f.postalHidden ? (
+          <p className="text-[12px] text-muted sm:col-span-2">This country does not use postal codes, so the address has none.</p>
+        ) : null}
+      </div>
+      <div className="rounded-md border border-line bg-sunken px-3 py-2 text-[13px] text-ink-2" role="note">
+        Billing currency: <span className="font-medium text-ink">{currencyLabel(workspace.currency)}</span>.{" "}
+        {currencyLocked ? (
+          <>
+            Your rate card is accepted, so invoices stay in {CURRENCY_NAMES[toCurrency(workspace.currency)]}. Stripe fixes a
+            customer&apos;s currency at the first subscription; a new address does not change it.
+          </>
+        ) : currencyWillChange ? (
+          <>
+            Saving this address moves billing to <span className="font-medium text-ink">{currencyLabel(nextCurrency)}</span> and
+            replaces the rate card quote with one in that currency.
+          </>
+        ) : (
+          <>Set by the billing country until you accept the rate card.</>
+        )}
       </div>
       {error ? <Notice tone="bad">{error}</Notice> : null}
       <div className="flex flex-wrap items-center gap-3">
@@ -216,6 +282,77 @@ function AddressForm({ workspace }: { workspace: WorkspaceView }) {
         </Notice>
       ) : null}
     </form>
+  );
+}
+
+// ---------- Takeoff units (editable at any time) ----------
+
+function UnitsChoice({ workspace }: { workspace: WorkspaceView }) {
+  const [saving, setSaving] = useState<"metric" | "imperial" | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const words = tradeWords(workspace.country);
+  const options = [
+    { value: "metric" as const, label: "Metric", detail: "m, m², L" },
+    { value: "imperial" as const, label: "Imperial", detail: "ft, sq ft, gal" },
+  ];
+
+  async function choose(next: "metric" | "imperial") {
+    if (next === workspace.unitSystem || saving) return;
+    setSaving(next);
+    setError(null);
+    try {
+      const res = await patchWorkspace({ unitSystem: next });
+      if (res.workspace) setCache("/api/workspace", res);
+      else await revalidate("/api/workspace");
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setSaving(null);
+    }
+  }
+
+  return (
+    <fieldset className="mt-6 border-t border-line pt-5">
+      <legend className="sr-only">Takeoff units</legend>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <span className="text-[13px] font-medium text-ink-2" aria-hidden>
+          Takeoff units
+        </span>
+        <div className="inline-flex rounded-md border border-line-strong bg-surface p-0.5" role="radiogroup" aria-label="Takeoff units">
+          {options.map((o) => {
+            const on = workspace.unitSystem === o.value;
+            return (
+              <button
+                key={o.value}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                disabled={saving !== null}
+                onClick={() => void choose(o.value)}
+                className={cn(
+                  "rounded px-3 py-1 text-[13px] transition-colors",
+                  on ? "bg-ink text-white" : "text-ink-2 hover:bg-sunken",
+                  saving === o.value ? "opacity-70" : "",
+                )}
+              >
+                <span className="font-medium">{o.label}</span> <span className={on ? "text-white/80" : "text-muted"}>({o.detail})</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      <p className="mt-2 text-[12px] text-muted">
+        {workspace.unitSystem === "metric"
+          ? `${words.Board} and paint areas in m², lengths in m, paint in litres.`
+          : `${words.Board} and paint areas in sq ft, lengths in ft, paint in gallons.`}{" "}
+        Change it any time; it does not change prices, which are per drawing sheet.
+      </p>
+      {error ? (
+        <Notice tone="bad" className="mt-3">
+          {error}
+        </Notice>
+      ) : null}
+    </fieldset>
   );
 }
 
@@ -244,10 +381,15 @@ function RateCardStep({ workspace, locked }: { workspace: WorkspaceView; locked:
     }
   }
 
+  const words = tradeWords(workspace.country);
   return (
     <div className="space-y-4">
+      <p className="text-[13px] text-ink-2">
+        Prices in <span className="font-medium text-ink">{currencyLabel(workspace.currency)}</span>, per drawing sheet. A sheet
+        re-measured because of a {words.addendum} is billed at the revised-sheet price.
+      </p>
       <div className="rounded-lg border border-line px-4 py-1">
-        <RateTable />
+        <RateTable currency={workspace.currency} board={words.board} />
       </div>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px]">
         <a
@@ -298,6 +440,8 @@ function RateCardStep({ workspace, locked }: { workspace: WorkspaceView; locked:
 function PaymentStep({ workspace, locked }: { workspace: WorkspaceView; locked: boolean }) {
   const { billing } = useBilling();
   const [busy, setBusy] = useState<"setup" | "pack" | null>(null);
+  const rc = rateCard(workspace.currency);
+  const money = (cents: number | null | undefined) => (cents == null ? "–" : formatMoney(cents, workspace.currency));
   const [error, setError] = useState<string | null>(null);
 
   async function go(kind: "setup" | "pack") {
@@ -317,7 +461,7 @@ function PaymentStep({ workspace, locked }: { workspace: WorkspaceView; locked: 
       {workspace.card?.last4 ? (
         <Notice tone="ok" title={`${workspace.card.brand ? workspace.card.brand[0].toUpperCase() + workspace.card.brand.slice(1) : "Card"} ending ${workspace.card.last4} is saved`}>
           {workspace.trialGranted
-            ? `Your ${TRIAL_SHEETS} free trial sheets (${money(TRIAL_CREDIT_CENTS)} of promotional credit) are added.`
+            ? `Your ${TRIAL_SHEETS} free trial sheets (${money(rc.trialCents)} of promotional credit) are added.`
             : "This card already used its trial on another account, so no trial credit was added."}{" "}
           Prepaid sheet credits available now: <span className="font-mono font-medium">{billing ? money(billing.credits.availableCents) : "–"}</span>.
         </Notice>
@@ -329,7 +473,7 @@ function PaymentStep({ workspace, locked }: { workspace: WorkspaceView; locked: 
             <h3 className="text-[14px] font-semibold">Start with {TRIAL_SHEETS} free sheets: save a card</h3>
           </div>
           <p className="mt-2 flex-1 text-[13px] text-ink-2">
-            Save a card on Stripe Checkout. We add {money(TRIAL_CREDIT_CENTS)} of promotional sheet credits, once per card. Nothing is
+            Save a card on Stripe Checkout. We add {money(rc.trialCents)} of promotional sheet credits, once per card. Nothing is
             charged today; later sheets are billed to this card.
           </p>
           <Button className="mt-4 self-start" variant="primary" onClick={() => go("setup")} loading={busy === "setup"} disabled={locked || busy !== null}>
@@ -340,11 +484,11 @@ function PaymentStep({ workspace, locked }: { workspace: WorkspaceView; locked: 
           <div className="flex items-center gap-2 text-ink">
             <Package className="size-4 text-accent" aria-hidden />
             <h3 className="text-[14px] font-semibold">
-              Buy a {PACK_SHEETS}-sheet pack for {money(PACK_PRICE_CENTS)}
+              Buy a {PACK_SHEETS}-sheet pack for {money(rc.packCents)}
             </h3>
           </div>
           <p className="mt-2 flex-1 text-[13px] text-ink-2">
-            Paid once on Stripe Checkout. It becomes {money(PACK_PRICE_CENTS)} of prepaid sheet credits, used against your sheet charges
+            Paid once on Stripe Checkout. It becomes {money(rc.packCents)} of prepaid sheet credits, used against your sheet charges
             before your card is.
           </p>
           <Button className="mt-4 self-start" onClick={() => go("pack")} loading={busy === "pack"} disabled={locked || busy !== null}>
@@ -423,6 +567,7 @@ export function Onboarding() {
           description="Stripe needs a full billing address outside India before any payment. It also goes on every invoice."
         >
           <AddressForm key={workspace.id} workspace={workspace} />
+          <UnitsChoice workspace={workspace} />
         </StepCard>
         <StepCard
           n={2}

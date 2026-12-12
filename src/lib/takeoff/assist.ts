@@ -496,3 +496,26 @@ export function mergeSuggestions(list: TakeoffSuggestion[]): TakeoffSuggestion[]
   }
   return [...out, ...notes];
 }
+
+const SUGGESTION_METRIC: Partial<Record<TakeoffSuggestion["unit"], TakeoffSuggestion["unit"]>> = { LF: "M", SF: "M2", GAL: "L" };
+const SUGGESTION_IMPERIAL: Partial<Record<TakeoffSuggestion["unit"], TakeoffSuggestion["unit"]>> = { M: "LF", M2: "SF", L: "GAL" };
+const SUGGESTION_FACTOR: Partial<Record<TakeoffSuggestion["unit"], number>> = { LF: 0.3048, SF: 0.09290304, GAL: 3.785411784 };
+
+/**
+ * Suggestions in the workspace's units: LF -> M, SF -> M2, GAL -> L for metric (and back for imperial). Quantities are
+ * converted; counts (EA, BOARDS) stay as they are. Imperial lists are returned unchanged.
+ */
+export function suggestionsInUnits(list: TakeoffSuggestion[], units: "imperial" | "metric"): TakeoffSuggestion[] {
+  return list.map((s) => {
+    if (units === "metric") {
+      const to = SUGGESTION_METRIC[s.unit];
+      if (!to) return s;
+      const f = SUGGESTION_FACTOR[s.unit]!;
+      return { ...s, unit: to, qty: s.qty == null ? null : Math.round(s.qty * f * 100) / 100 };
+    }
+    const to = SUGGESTION_IMPERIAL[s.unit];
+    if (!to) return s;
+    const f = SUGGESTION_FACTOR[to]!;
+    return { ...s, unit: to, qty: s.qty == null ? null : Math.round((s.qty / f) * 10) / 10 };
+  });
+}

@@ -13,7 +13,7 @@ import { QTY_COLS, selectAll, toSheetView } from "./views";
 import { getWorkspace } from "./workspaces";
 import type { CreditRow, UsageEventRow, WorkspaceRow } from "./rows";
 import type { Meter, QuantityInput } from "../types";
-import { RUSH_SHEET_CENTS, unitPriceCents } from "../domain/pricing";
+import { RUSH_SHEET_CENTS, rateCard, unitPriceCents } from "../domain/pricing";
 import { formatDuration, meterForKind, meterIdentifier, sheetKey } from "../domain/jobs";
 import { HttpError, errorText, withTimeout } from "../domain/util";
 import { signPaths } from "./storage";
@@ -178,7 +178,7 @@ export async function deliverSheet(sheetId: string, quantities: QuantityInput[],
       meter,
       value: 1,
       identifier,
-      price_cents: unitPriceCents(meter, used),
+      price_cents: unitPriceCents(meter, used, ws?.currency),
       occurred_at: now.toISOString(),
     });
     ev = claimed.event;
@@ -202,7 +202,7 @@ export async function deliverSheet(sheetId: string, quantities: QuantityInput[],
           meter: "rush_sheets",
           value: 1,
           identifier: rushIdentifier,
-          price_cents: RUSH_SHEET_CENTS,
+          price_cents: rateCard(ws?.currency).rushCents,
           occurred_at: ev!.occurred_at,
         })
       ).event;

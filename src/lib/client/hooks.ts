@@ -4,6 +4,7 @@ import type { BillingView, JobDetailView, JobView, WorkspaceView } from "@/lib/t
 import { normalizeBilling, normalizeClock, type DemoClock, type DeskQueueResponse, type DeskSheetDetail } from "./api";
 import { getClockOffset, subscribeClockOffset } from "./clock";
 import { useGet } from "./use-get";
+import { setDisplayCurrency } from "./format";
 
 // ---------- Clock: one shared ticking "now" for every countdown on the page ----------
 
@@ -53,6 +54,8 @@ export function useSandboxNow(): number | null {
 
 export function useWorkspace() {
   const q = useGet<{ workspace: WorkspaceView }>("/api/workspace");
+  // Money on every screen follows the workspace's billing currency.
+  if (q.data?.workspace) setDisplayCurrency(q.data.workspace.currency);
   return { ...q, workspace: q.data?.workspace };
 }
 

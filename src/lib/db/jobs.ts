@@ -7,7 +7,7 @@ import { buildJobDetail, loadSetsLite, selectAll } from "./views";
 import { SHEET_COLS, type JobRow, type SheetRow, type WorkspaceRow } from "./rows";
 import { OPEN_STATUSES, computeDueAt, deriveJobStatus, isUnsubmitted } from "../domain/jobs";
 import { estimateSubmitCents, type BillSet } from "../domain/bill";
-import { RUSH_SHEET_CENTS, REVISED_SHEET_CENTS, formatUsd, unitPriceCents } from "../domain/pricing";
+import { formatMoney, rateCard, unitPriceCents } from "../domain/pricing";
 import { HttpError, errorText, notFound, withTimeout } from "../domain/util";
 
 export async function getJob(workspaceId: string, jobId: string): Promise<JobRow> {
@@ -66,7 +66,8 @@ export async function jobDetail(ws: WorkspaceRow, jobId: string) {
 }
 
 /** Submitted sheets still waiting at the desk across all of this customer's jobs, priced like the bill does. */
-async function committedAtDesk(workspaceId: string, used: number) {
+async function committedAtDesk(workspaceId: string, used: number, currency: string) {
+  const rc = rateCard(currency);
   const rows = await selectAll<Pick<SheetRow, "kind" | "rush">>((a, b) =>
     db()
       .from("sheets")
@@ -81,9 +82,9 @@ async function committedAtDesk(workspaceId: string, used: number) {
   let cents = 0;
   let takeoff = 0;
   for (const r of rows) {
-    if (r.kind === "revised") cents += REVISED_SHEET_CENTS;
-    else cents += unitPriceCents("sheets_taken_off", used + takeoff++);
-    if (r.rush) cents += RUSH_SHEET_CENTS;
+    if (r.kind === "revised") cents += rc.revisedCents;
+    else cents += unitPriceCents("sheets_taken_off", used + takeoff++, currency);
+    if (r.rush) cents += rc.rushCents;
   }
   return { cents, takeoffSheets: takeoff, sheets: rows.length };
 }
@@ -126,9 +127,9 @@ export async function submitJob(ws: WorkspaceRow, jobId: string, opts: { rush?: 
   creditP.catch(() => undefined); // awaited below; avoid an unhandled rejection while the ledger reads run
   const [now, since] = await Promise.all([clockNow(ws, deps), periodStart(ws.id)]);
   const used = await usedThisPeriod(ws.id, "sheets_taken_off", since);
-  const committed = await committedAtDesk(ws.id, used);
+  const committed = await committedAtDesk(ws.id, used, ws.currency);
   const billSets: BillSet[] = sets.map((s) => ({ id: s.id, kind: s.kind, seq: s.seq, narrative: s.narrative }));
-  const estimate = estimateSubmitCents({ sheets: toSubmit, sets: billSets, usedThisPeriod: used + committed.takeoffSheets, rush: job.rush });
+  const estimate = estimateSubmitCents({ sheets: toSubmit, sets: billSets, usedThisPeriod: used + committed.takeoffSheets, rush: job.rush, currency: ws.currency });
 
   let credit: { availableCents: number; unbilledCents: number; atDeskCents: number; haveCents: number } | null = null;
   if (ws.tier === "prepaid") {
@@ -148,7 +149,7 @@ export async function submitJob(ws: WorkspaceRow, jobId: string, opts: { rush?: 
     if (estimate.cents > have) {
       throw new HttpError(
         402,
-        `This job needs ${formatUsd(estimate.cents)} of sheet credits and you have ${formatUsd(have)} left. Buy a 50-sheet pack, or remove sheets you do not need.`,
+        `This job needs ${formatMoney(estimate.cents, ws.currency)} of sheet credits and you have ${formatMoney(have, ws.currency)} left. Buy a 50-sheet pack, or remove sheets you do not need.`,
         { code: "insufficient_credits", needCents: estimate.cents, ...credit },
       );
     }

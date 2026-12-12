@@ -117,3 +117,63 @@ export function round(n: number, decimals = 1): number {
   const f = 10 ** decimals;
   return Math.round(n * f) / f;
 }
+
+// ---------- metric ----------
+// Geometry is measured in feet (feetPerPoint, see scale.ts) and turned into metres at the edges, so imperial and metric
+// takeoffs share one measuring path. 1 ft = 0.3048 m exactly.
+
+export type LengthUnits = "imperial" | "metric";
+
+export const M_PER_FT = 0.3048;
+export const M2_PER_SF = M_PER_FT * M_PER_FT;
+
+export const feetToMetres = (ft: number) => ft * M_PER_FT;
+export const metresToFeet = (m: number) => m / M_PER_FT;
+export const sfToM2 = (sf: number) => sf * M2_PER_SF;
+export const m2ToSf = (m2: number) => m2 / M2_PER_SF;
+
+/** Polyline length in real metres. */
+export function polylineLengthM(points: Pt[], frame: RenderFrame, metresPerPoint: number): number {
+  return polylineLengthPx(points) * pointsPerPixel(frame) * metresPerPoint;
+}
+
+/** Polygon area in real square metres. */
+export function polygonAreaM2(points: Pt[], frame: RenderFrame, metresPerPoint: number): number {
+  const mpp = pointsPerPixel(frame) * metresPerPoint;
+  return polygonAreaPx(points) * mpp * mpp;
+}
+
+/** Parses "3.6", "3.6 m", "3600 mm", "3600mm", "360 cm", "3,6 m" into metres. Plain numbers are metres. */
+export function parseMetres(input: string): number | null {
+  const s = input.trim().toLowerCase().replace(/(\d),(\d)/g, "$1.$2").replace(/\s+/g, " ");
+  const m = s.match(/^(-?\d*\.?\d+)\s*(mm|cm|m|metres?|meters?)?$/);
+  if (!m) return null;
+  const v = parseFloat(m[1]);
+  if (!Number.isFinite(v)) return null;
+  const u = m[2] ?? "m";
+  return u === "mm" ? v / 1000 : u === "cm" ? v / 100 : v;
+}
+
+/** 3.456 -> "3.46 m". */
+export function formatMetres(m: number, decimals = 2): string {
+  return `${m.toFixed(decimals)} m`;
+}
+
+/** Parses a typed length in the workspace's units and returns feet (the measuring unit). Imperial also takes 12.5. */
+export function parseLengthToFeet(input: string, units: LengthUnits): number | null {
+  const t = input.trim();
+  if (!t) return null;
+  if (units === "metric") {
+    // A metric workspace can still type feet and inches off an imperial drawing (13'-6").
+    const ftIn = /['"]/.test(t) ? parseFeetInches(t) : null;
+    if (ftIn != null) return ftIn;
+    const m = parseMetres(t);
+    return m == null ? null : metresToFeet(m);
+  }
+  return parseFeetInches(t) ?? (/^\d+(\.\d+)?$/.test(t) ? parseFloat(t) : null);
+}
+
+/** A length in feet shown in the workspace's units: 13'-6" or 4.11 m. */
+export function formatLengthFromFeet(feet: number, units: LengthUnits, denominator = 16): string {
+  return units === "metric" ? formatMetres(feetToMetres(feet)) : formatFeetInches(feet, denominator);
+}

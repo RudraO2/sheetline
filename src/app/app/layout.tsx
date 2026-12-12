@@ -5,6 +5,7 @@ import { ActiveNav, NavList } from "@/components/app/nav";
 import { TopBar } from "@/components/app/top-bar";
 import { WorkspaceGate } from "@/components/app/workspace-gate";
 import { CheckoutReturn } from "@/components/app/checkout-return";
+import { YouAre } from "@/components/app/you-are";
 
 export default function AppLayout({ children }: { children: ReactNode }) {
   return (
@@ -20,7 +21,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
           </Suspense>
         </nav>
         <div className="border-t border-line px-5 py-4 text-[12px] leading-relaxed text-muted">
-          Subcontractor view. You are Lone Star Drywall, Austin, Texas.
+          <YouAre />
         </div>
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">

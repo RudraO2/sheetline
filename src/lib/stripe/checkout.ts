@@ -1,10 +1,11 @@
 // Stripe-hosted Checkout (save a card, buy a 50-sheet pack), the return page sync, and the customer portal. Owner: Stripe.
-// Cards only, USD, on the workspace's own Stripe customer (US address set at onboarding). Checkout runs 3D Secure in the browser.
+// Cards only, in the workspace currency, on the workspace's own Stripe customer (US address set at onboarding). Checkout runs 3D Secure in the browser.
 import "server-only";
 import type Stripe from "stripe";
-import { PACK_PRICE_CENTS, PACK_SHEETS, formatUsd } from "../domain/pricing";
+import { PACK_SHEETS, formatMoney, rateCard, toCurrency } from "../domain/pricing";
+import { postalOptional } from "../domain/locale";
 import { stripe, stripeErrorCode } from "./client";
-import { catalog, PACK_PRICE_ID } from "./catalog";
+import { catalog, packPriceId } from "./catalog";
 import { invalidateBilling } from "./cache";
 import { RouteError } from "./http";
 import { processCheckoutSession, type CheckoutOutcome } from "./sync";
@@ -21,7 +22,7 @@ export function assertReadyToPay(ws: WorkspaceRow): string {
     throw new RouteError(409, "Billing is not set up for this workspace yet. Retry billing setup on the onboarding page.", { code: "no_customer" });
   }
   const a = ws.address ?? {};
-  if (!ws.company_name || !ws.email || !a.line1 || !a.city || !a.postal_code || !a.country) {
+  if (!ws.company_name || !ws.email || !a.line1 || !a.city || !a.country || (!a.postal_code && !postalOptional(a.country))) {
     throw new RouteError(409, "Add the company name, billing email and full billing address first. Stripe needs them on every export payment.", {
       code: "address_required",
     });
@@ -55,7 +56,7 @@ export async function createSetupCheckout(ws: WorkspaceRow, opts: { baseUrl: str
   const session = await stripe().checkout.sessions.create({
     mode: "setup",
     customer,
-    currency: "usd",
+    currency: toCurrency(ws.currency),
     client_reference_id: ws.id,
     ...urls(opts.baseUrl, opts.path),
     billing_address_collection: "required",
@@ -81,22 +82,24 @@ export async function createPackCheckout(
 ): Promise<CheckoutStart & { packs: number; amountCents: number }> {
   const customer = assertReadyToPay(ws);
   const packs = Math.min(MAX_PACKS, Math.max(1, Math.floor(opts.packs)));
-  const amountCents = packs * PACK_PRICE_CENTS;
+  const currency = toCurrency(ws.currency);
+  const amountCents = packs * rateCard(currency).packCents;
   const what = packs > 1 ? `${packs} x ${PACK_SHEETS}-sheet packs` : `${PACK_SHEETS}-sheet pack`;
   const description = `Sheetline: ${what} of prepaid sheet credits`;
-  const metadata = { workspace_id: ws.id, kind: "pack", packs: String(packs), visitor_id: opts.visitorId, app: "sheetline" };
+  const metadata = { workspace_id: ws.id, kind: "pack", packs: String(packs), currency, visitor_id: opts.visitorId, app: "sheetline" };
   const session = await stripe().checkout.sessions.create({
     mode: "payment",
     customer,
     client_reference_id: ws.id,
-    line_items: [{ price: PACK_PRICE_ID, quantity: packs }],
+    // The pack price in the workspace's currency (one price per currency, lookup key sl_pack_50[_gbp]).
+    line_items: [{ price: packPriceId(currency), quantity: packs }],
     ...urls(opts.baseUrl, opts.path),
     billing_address_collection: "required",
     adaptive_pricing: { enabled: false },
     locale: "en",
     custom_text: {
       submit: {
-        message: `${formatUsd(amountCents)} becomes prepaid sheet credits for Sheetline takeoff work. They are used on your monthly invoices before your card is charged.`,
+        message: `${formatMoney(amountCents, currency)} becomes prepaid sheet credits for Sheetline takeoff work. They are used on your monthly invoices before your card is charged.`,
       },
     },
     invoice_creation: {

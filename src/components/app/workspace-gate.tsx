@@ -19,14 +19,17 @@ export function WorkspaceGate({ children }: { children: ReactNode }) {
     return (
       <Card className="mx-auto mt-10 max-w-lg">
         <div className="px-6 py-8 text-center">
-          <h1 className="text-[18px] font-semibold text-ink">Start the demo as Lone Star Drywall</h1>
+          <h1 className="text-[18px] font-semibold text-ink">Start the demo</h1>
           <p className="mt-2 text-[14px] text-muted">
             This browser has no workspace yet. Starting one creates a Stripe sandbox customer on its own test clock and a quote with the
             rate card. No real money moves.
           </p>
-          <ButtonA href="/start" variant="primary" className="mt-6">
-            Start as Lone Star Drywall
-          </ButtonA>
+          <div className="mt-6 flex flex-wrap justify-center gap-3">
+            <ButtonA href="/start" variant="primary">
+              Start as Lone Star Drywall (US)
+            </ButtonA>
+            <ButtonA href="/start?persona=uk">Start as a UK contractor</ButtonA>
+          </div>
           {error.status === 404 ? <p className="mt-4 text-[12px] text-muted">({error.message})</p> : null}
         </div>
       </Card>

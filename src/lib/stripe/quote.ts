@@ -4,7 +4,8 @@ import { after } from "next/server";
 import type Stripe from "stripe";
 import { db } from "../db/client";
 import { stripe, stripeErrorMessage } from "./client";
-import { METERED_PRICE_IDS } from "./catalog";
+import { meteredPriceIds } from "./catalog";
+import { CURRENCY_NAMES, formatMoney, rateCard, toCurrency } from "../domain/pricing";
 import { clockNowSec, retrieveSubscription } from "./core";
 import { updateWorkspace, type WorkspaceRow } from "./store";
 
@@ -46,36 +47,46 @@ export function warmQuotePdf(workspaceId: string, quoteId: string): void {
   }
 }
 
-const QUOTE_TEXT = {
-  header: "Sheetline rate card",
-  description:
-    "Drywall and paint takeoffs, billed per drawing sheet at the end of each month. " +
-    "New sheet taken off: $6.00 each for sheets 1-100 in a month, $5.00 for 101-300, $4.00 from 301. " +
-    "Sheet the architect replaced in an addendum: $3.00. Rush (24-hour) delivery: $2.00 extra per sheet. " +
-    "Sheets that do not matter for drywall or paint, and addenda that only change specs, are free. " +
-    "A sheet delivered after the promised time is credited back automatically.",
-  footer:
-    "Prices in USD. Usage is invoiced monthly and charged to the card you save. " +
-    "Prepaid sheet credits (the trial or 50-sheet packs) are used before your card is charged.",
-};
+/** Quote text in the customer's currency, from the same rate card as the Stripe prices. */
+function quoteText(currencyIn?: string | null) {
+  const cur = toCurrency(currencyIn);
+  const rc = rateCard(cur);
+  const m = (c: number) => formatMoney(c, cur);
+  const [t1, t2, t3] = rc.takeoffTiers;
+  return {
+    header: "Sheetline rate card",
+    description:
+      "Drywall, plasterboard and paint takeoffs, billed per drawing sheet at the end of each month. " +
+      `New sheet taken off: ${m(t1.cents)} each for sheets 1-100 in a month, ${m(t2.cents)} for 101-300, ${m(t3.cents)} from 301. ` +
+      `Sheet the architect replaced in an addendum: ${m(rc.revisedCents)}. Rush (24-hour) delivery: ${m(rc.rushCents)} extra per sheet. ` +
+      "Sheets that do not matter for the board or paint trades, and addenda that only change specs, are free. " +
+      "A sheet delivered after the promised time is credited back automatically.",
+    footer:
+      `Prices in ${CURRENCY_NAMES[cur]} (${cur.toUpperCase()}). Usage is invoiced monthly and charged to the card you save. ` +
+      "Prepaid sheet credits (the trial or 50-sheet packs) are used before your card is charged.",
+  };
+}
 
 /**
  * Rate card quote with the three metered prices, finalized so the customer can download and accept it.
  * Verified 11 Dec: Quotes accept meter-backed metered prices (no quantity); the quote total shows $0.00.
  */
-export async function createRateCardQuote(customerId: string, workspaceId: string, keySuffix = ""): Promise<Stripe.Quote> {
+export async function createRateCardQuote(customerId: string, workspaceId: string, keySuffix = "", currency?: string | null): Promise<Stripe.Quote> {
   const s = stripe();
+  const cur = toCurrency(currency);
+  const text = quoteText(cur);
   const quote = await s.quotes.create(
     {
       customer: customerId,
-      line_items: METERED_PRICE_IDS.map((price) => ({ price })),
+      // One price set per currency: Quotes do not support multi-currency prices (docs.stripe.com/products-prices/manage-prices).
+      line_items: meteredPriceIds(cur).map((price) => ({ price })),
       collection_method: "charge_automatically",
-      header: QUOTE_TEXT.header,
-      description: QUOTE_TEXT.description,
-      footer: QUOTE_TEXT.footer,
-      metadata: { workspace_id: workspaceId, app: "sheetline" },
+      header: text.header,
+      description: text.description,
+      footer: text.footer,
+      metadata: { workspace_id: workspaceId, app: "sheetline", currency: cur },
     },
-    { idempotencyKey: `sl-quote-${customerId}${keySuffix}` },
+    { idempotencyKey: `sl-quote-${customerId}${cur === "usd" ? "" : `-${cur}`}${keySuffix}` },
   );
   return quote.status === "draft" ? s.quotes.finalizeQuote(quote.id) : quote;
 }
@@ -104,8 +115,10 @@ export async function acceptRateCard(ws: WorkspaceRow): Promise<AcceptResult> {
       return { subscriptionId: subId, quoteId: quote.id, quoteStatus: "accepted", alreadyAccepted: true, via: "quote" };
     }
     const now = await clockNowSec(ws.stripe_test_clock_id);
-    if (!quote || quote.status === "canceled" || (quote.status === "open" && quote.expires_at <= now)) {
-      quote = await createRateCardQuote(ws.stripe_customer_id, ws.id, quote ? `-${Date.now()}` : "");
+    const wrongCurrency = !!quote && quote.currency !== toCurrency(ws.currency) && quote.status !== "accepted";
+    if (!quote || wrongCurrency || quote.status === "canceled" || (quote.status === "open" && quote.expires_at <= now)) {
+      if (quote && wrongCurrency && quote.status === "open") await s.quotes.cancel(quote.id).catch(() => null);
+      quote = await createRateCardQuote(ws.stripe_customer_id, ws.id, quote ? `-${Date.now()}` : "", ws.currency);
       await updateWorkspace(ws.id, { stripe_quote_id: quote.id, quote_status: quote.status, quote_pdf_url: "/api/quote/pdf" });
     }
     if (quote.status === "draft") quote = await s.quotes.finalizeQuote(quote.id);
@@ -121,11 +134,11 @@ export async function acceptRateCard(ws: WorkspaceRow): Promise<AcceptResult> {
   const sub = await s.subscriptions.create(
     {
       customer: ws.stripe_customer_id,
-      items: METERED_PRICE_IDS.map((price) => ({ price })),
+      items: meteredPriceIds(ws.currency).map((price) => ({ price })),
       collection_method: "charge_automatically",
       metadata: { workspace_id: ws.id, app: "sheetline", created_without_quote: "true" },
     },
-    { idempotencyKey: `sl-sub-${ws.stripe_customer_id}` },
+    { idempotencyKey: `sl-sub-${ws.stripe_customer_id}${toCurrency(ws.currency) === "usd" ? "" : `-${toCurrency(ws.currency)}`}` },
   );
   await updateWorkspace(ws.id, { stripe_subscription_id: sub.id, status: "active", quote_status: quote?.status ?? ws.quote_status });
   return { subscriptionId: sub.id, quoteId: quote?.id ?? null, quoteStatus: quote?.status ?? null, alreadyAccepted: false, via: "direct" };

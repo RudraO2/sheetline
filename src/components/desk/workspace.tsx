@@ -10,7 +10,8 @@ import { useDeskQueue, useDeskSheet, useWorkspace } from "@/lib/client/hooks";
 import { revalidatePrefix } from "@/lib/client/use-get";
 import { drawingOnly } from "@/lib/client/image";
 import { dateOnly, dateTime, disciplineLabel, money, plural, qty, sheetLabel, spanLabel } from "@/lib/client/format";
-import { DEFAULT_WALL_HEIGHT_FT } from "@/lib/takeoff/auto";
+import { defaultWallHeight } from "@/lib/takeoff/auto";
+import { tradeWords } from "@/lib/domain/locale";
 import { mergeSuggestions, NOTES_ITEM } from "@/lib/takeoff/assist";
 import { findText, openPage, pageSize, pageTextOf, renderFullPage, type PdfPage, type TextHit } from "@/lib/client/pdf-view";
 import {
@@ -142,11 +143,18 @@ function Workspace({ detail, refresh }: { detail: Detail; refresh: () => Promise
     return next ? `/desk/sheets/${next.id}` : null;
   }, [queue.sheets, sheetId]);
 
+  // Claude's lines are in the customer's units: feet for US customers, metres elsewhere. takeoff.wallHeightFt holds the
+  // wall height in those units (metres on a metric sheet).
+  const units: "imperial" | "metric" = sheet.ai?.units ?? sheet.unitSystem ?? "imperial";
+  const metric = units === "metric";
+  const boardWord = tradeWords(sheet.country).board;
+  const aiHeight = (metric ? sheet.ai?.wallHeightM : sheet.ai?.wallHeightFt) ?? null;
+
   // ---------- takeoff state (kept in this browser until delivered) ----------
   const [takeoff, setTakeoff] = useState<TakeoffState>(() => {
     const local = loadTakeoff(sheetId);
     if (done || !sheet.ai || sheet.ai.status !== "done") return local;
-    return seedFromAi(local, sheet.quantities, { finishedAt: sheet.ai.finishedAt, wallHeightFt: sheet.ai.wallHeightFt });
+    return seedFromAi(local, sheet.quantities, { finishedAt: sheet.ai.finishedAt, wallHeightFt: aiHeight });
   });
   useEffect(() => saveTakeoff(sheetId, takeoff), [sheetId, takeoff]);
   const [history, setHistory] = useState<string[]>([]);
@@ -478,11 +486,24 @@ function Workspace({ detail, refresh }: { detail: Detail; refresh: () => Promise
   };
 
   // ---------- Claude's takeoff: derived lines follow the corrected lengths and wall height ----------
-  const wallHeight = takeoff.wallHeightFt ?? sheet.ai?.wallHeightFt ?? DEFAULT_WALL_HEIGHT_FT;
+  const wallHeight = takeoff.wallHeightFt ?? aiHeight ?? defaultWallHeight(units);
   const hasClaude = takeoff.items.some((i) => i.ai);
   const effective = useMemo<TakeoffState>(
-    () => (hasClaude ? { ...takeoff, items: rederiveItems(takeoff, scale.feetPerUnit, wallHeight, takeoff.wallHeightFt != null && takeoff.wallHeightFt !== sheet.ai?.wallHeightFt ? "set by the reviewer" : sheet.ai?.wallHeightBasis ?? null) } : takeoff),
-    [hasClaude, takeoff, scale.feetPerUnit, wallHeight, sheet.ai?.wallHeightFt, sheet.ai?.wallHeightBasis],
+    () =>
+      hasClaude
+        ? {
+            ...takeoff,
+            items: rederiveItems(
+              takeoff,
+              scale.feetPerUnit,
+              wallHeight,
+              takeoff.wallHeightFt != null && takeoff.wallHeightFt !== aiHeight ? "set by the reviewer" : sheet.ai?.wallHeightBasis ?? null,
+              units,
+              metric ? boardWord : undefined,
+            ),
+          }
+        : takeoff,
+    [hasClaude, takeoff, scale.feetPerUnit, wallHeight, aiHeight, sheet.ai?.wallHeightBasis, units, metric, boardWord],
   );
   const claudeLines = effective.items.filter((i) => i.ai);
   const editedLines = claudeLines.filter((i) => {
@@ -729,7 +750,8 @@ function Workspace({ detail, refresh }: { detail: Detail; refresh: () => Promise
                   lines={claudeLines.length}
                   edited={editedLines}
                   wallHeight={wallHeight}
-                  wallHeightSet={takeoff.wallHeightFt != null && takeoff.wallHeightFt !== sheet.ai.wallHeightFt}
+                  wallHeightSet={takeoff.wallHeightFt != null && takeoff.wallHeightFt !== aiHeight}
+                  metric={metric}
                   onWallHeight={(h) => setTakeoff((s) => ({ ...s, wallHeightFt: h }))}
                   readOnly={readOnly}
                   rerunning={rerunning}
@@ -820,6 +842,7 @@ function ClaudeStatus({
   edited,
   wallHeight,
   wallHeightSet,
+  metric,
   onWallHeight,
   readOnly,
   rerunning,
@@ -832,6 +855,7 @@ function ClaudeStatus({
   edited: number;
   wallHeight: number;
   wallHeightSet: boolean;
+  metric: boolean;
   onWallHeight: (h: number | null) => void;
   readOnly: boolean;
   rerunning: boolean;
@@ -891,9 +915,9 @@ function ClaudeStatus({
             <input
               type="number"
               inputMode="decimal"
-              min={6}
-              max={40}
-              step="0.5"
+              min={metric ? 2 : 6}
+              max={metric ? 12 : 40}
+              step={metric ? "0.05" : "0.5"}
               value={wallHeight}
               disabled={readOnly}
               onChange={(e) => {
@@ -902,7 +926,7 @@ function ClaudeStatus({
               }}
               className={cn(inputClass, "h-7 w-20 px-2 text-right font-mono text-[12px] tabular")}
             />
-            <span className="text-muted">ft</span>
+            <span className="text-muted">{metric ? "m" : "ft"}</span>
             <span className="min-w-0 flex-1 text-muted">{wallHeightSet ? "set by you" : ai.wallHeightBasis ?? ""}</span>
           </label>
           {ai.notes.length ? (

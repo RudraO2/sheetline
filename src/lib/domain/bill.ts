@@ -1,7 +1,7 @@
 // Bill lines for one job: what is billed, what is still an estimate, what was credited, and the explicit $0 lines.
 // Pure function (no I/O), so it is easy to test and the UI can trust that every line traces to sheets. Owner: Data.
 import type { AddendumParse, JobDetailView, Meter } from "../types";
-import { RUSH_SHEET_CENTS, REVISED_SHEET_CENTS, formatUsd, unitPriceCents } from "./pricing";
+import { formatMoney, rateCard, unitPriceCents } from "./pricing";
 import { formatDuration, isPending, meterForKind, sheetLabel, type SheetKind, type SheetStatus } from "./jobs";
 
 export type BillLineStatus = "billed" | "pending" | "credit" | "free";
@@ -64,6 +64,8 @@ export type BillInput = {
   credits: BillCredit[];
   /** sheets_taken_off events already recorded this billing period (all jobs), for tier prices of pending sheets. */
   usedThisPeriod: number;
+  /** Workspace billing currency (default usd). */
+  currency?: string | null;
 };
 
 export type BillResult = {
@@ -89,13 +91,13 @@ function orderSheets(sheets: BillSheet[], seqOf: (setId: string) => number) {
 }
 
 /** Estimated meter price for each pending sheet, walking the graduated tiers in job order. */
-export function pendingPrices(sheets: BillSheet[], usedThisPeriod: number, seqOf: (setId: string) => number) {
+export function pendingPrices(sheets: BillSheet[], usedThisPeriod: number, seqOf: (setId: string) => number, currency?: string | null) {
   const out = new Map<string, number>();
   let used = usedThisPeriod;
   for (const s of orderSheets(sheets, seqOf)) {
     if (!isPending(s)) continue;
-    if (meterForKind(s.kind) === "sheets_revised") out.set(s.id, REVISED_SHEET_CENTS);
-    else out.set(s.id, unitPriceCents("sheets_taken_off", used++));
+    if (meterForKind(s.kind) === "sheets_revised") out.set(s.id, rateCard(currency).revisedCents);
+    else out.set(s.id, unitPriceCents("sheets_taken_off", used++, currency));
   }
   return out;
 }
@@ -109,7 +111,11 @@ export function buildBillLines(input: BillInput): BillResult {
   const sheets = orderSheets(input.sheets, seqOf);
   const label = (s: BillSheet) => sheetLabel(s);
   const addendumOf = (s: BillSheet) => addendumNumber(setById.get(s.set_id));
-  const pendingPrice = pendingPrices(sheets, input.usedThisPeriod, seqOf);
+  const cur = input.currency;
+  const RUSH_SHEET_CENTS = rateCard(cur).rushCents;
+  const REVISED_SHEET_CENTS = rateCard(cur).revisedCents;
+  const formatUsd = (c: number) => formatMoney(c, cur);
+  const pendingPrice = pendingPrices(sheets, input.usedThisPeriod, seqOf, cur);
 
   const usageBySheet = new Map<string, BillUsage[]>();
   for (const u of input.usage) {
@@ -309,10 +315,11 @@ export function estimateSubmitCents(input: {
   sets: BillSet[];
   usedThisPeriod: number;
   rush: boolean;
+  currency?: string | null;
 }) {
   const setSeq = new Map(input.sets.map((s) => [s.id, s.seq]));
-  const prices = pendingPrices(input.sheets, input.usedThisPeriod, (id) => setSeq.get(id) ?? 0);
+  const prices = pendingPrices(input.sheets, input.usedThisPeriod, (id) => setSeq.get(id) ?? 0, input.currency);
   let cents = 0;
-  for (const p of prices.values()) cents += p + (input.rush ? RUSH_SHEET_CENTS : 0);
+  for (const p of prices.values()) cents += p + (input.rush ? rateCard(input.currency).rushCents : 0);
   return { cents, sheets: prices.size };
 }

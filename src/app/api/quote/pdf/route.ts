@@ -13,7 +13,7 @@ export const GET = handler(async () => {
   const customerId = requireCustomer(ws);
   let quoteId = ws.stripe_quote_id;
   if (!quoteId) {
-    const quote = await createRateCardQuote(customerId, ws.id);
+    const quote = await createRateCardQuote(customerId, ws.id, "", ws.currency);
     await updateWorkspace(ws.id, { stripe_quote_id: quote.id, quote_status: quote.status, quote_pdf_url: QUOTE_PDF_ROUTE });
     quoteId = quote.id;
   }

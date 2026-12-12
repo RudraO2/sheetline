@@ -7,7 +7,13 @@ import { SET_COLS, SHEET_COLS, type CreditRow, type JobRow, type PlanSetRow, typ
 import type { AiTakeoffView, DeskSheetView, JobDetailView, JobView, QuantityCalc, QuantityView, SheetChange, SheetView } from "../types";
 import { addendumNumber, buildBillLines, type BillLine, type BillSet } from "../domain/bill";
 import { DONE_STATUSES, isOpenStatus } from "../domain/jobs";
-import { RUSH_SHEET_CENTS } from "../domain/pricing";
+import { rateCard, toCurrency } from "../domain/pricing";
+
+/** Billing currency of a workspace (usd when unknown). */
+async function workspaceCurrency(workspaceId: string): Promise<string> {
+  const { data } = await db().from("workspaces").select("currency").eq("id", workspaceId).maybeSingle();
+  return toCurrency((data as { currency: string | null } | null)?.currency);
+}
 
 /** Fetch every row of a query in pages of 1000 (PostgREST caps a single response). */
 export async function selectAll<T>(
@@ -78,6 +84,7 @@ export function toQuantityView(q: QtyLite): QuantityView {
             derivedFrom: str(m.derivedFrom) ?? undefined,
             calc: (str(m.calc) as QuantityCalc["calc"]) ?? undefined,
             wallHeightFt: typeof m.wallHeightFt === "number" ? m.wallHeightFt : undefined,
+            wallHeightM: typeof m.wallHeightM === "number" ? m.wallHeightM : undefined,
           }
         : null,
   };
@@ -97,6 +104,8 @@ export function toAiView(s: SheetRow): AiTakeoffView | null {
     error: s.ai_error,
     attempts: Number(s.ai_attempts) || 0,
     wallHeightFt: sum?.wallHeightFt ?? null,
+    wallHeightM: sum?.wallHeightM ?? null,
+    units: sum?.units === "metric" ? "metric" : "imperial",
     wallHeightBasis: sum?.wallHeightBasis ?? null,
     notes: Array.isArray(sum?.notes) ? sum!.notes : [],
   };
@@ -199,7 +208,7 @@ async function loadJobData(workspaceId: string, jobIds: string[]) {
   return { sets, sheets, usage, credits };
 }
 
-function billFor(job: JobRow, data: Awaited<ReturnType<typeof loadJobData>>, used: number) {
+function billFor(job: JobRow, data: Awaited<ReturnType<typeof loadJobData>>, used: number, currency: string) {
   const sets = data.sets.filter((s) => s.job_id === job.id);
   const sheets = data.sheets.filter((s) => s.job_id === job.id);
   const bill = buildBillLines({
@@ -209,6 +218,7 @@ function billFor(job: JobRow, data: Awaited<ReturnType<typeof loadJobData>>, use
     usage: data.usage.filter((u) => u.job_id === job.id),
     credits: data.credits.filter((c) => c.job_id === job.id),
     usedThisPeriod: used,
+    currency,
   });
   return { sets, sheets, bill };
 }
@@ -217,10 +227,10 @@ export async function listJobViews(workspaceId: string): Promise<JobView[]> {
   const { data, error } = await db().from("jobs").select("*").eq("workspace_id", workspaceId).order("created_at", { ascending: false }).limit(200);
   if (error) throw new Error(`jobs list failed: ${error.message}`);
   const jobs = (data ?? []) as JobRow[];
-  const [jd, used] = await Promise.all([loadJobData(workspaceId, jobs.map((j) => j.id)), usedThisPeriod(workspaceId)]);
+  const [jd, used, currency] = await Promise.all([loadJobData(workspaceId, jobs.map((j) => j.id)), usedThisPeriod(workspaceId), workspaceCurrency(workspaceId)]);
   return jobs.map((job) => {
-    const { sets, sheets, bill } = billFor(job, jd, used);
-    return toJobView(job, sheets, sets.length > 0, bill.totalCents);
+    const { sets, sheets, bill } = billFor(job, jd, used, currency);
+    return { ...toJobView(job, sheets, sets.length > 0, bill.totalCents), currency };
   });
 }
 
@@ -235,14 +245,15 @@ export type JobDetailViewX = Omit<JobDetailView, "sheets" | "billLines" | "sets"
 
 export async function buildJobDetail(job: JobRow): Promise<JobDetailViewX> {
   const since = await periodStart(job.workspace_id);
-  const [jd, used, qtys] = await Promise.all([
+  const [jd, used, qtys, currency] = await Promise.all([
     loadJobData(job.workspace_id, [job.id]),
     usedThisPeriod(job.workspace_id, "sheets_taken_off", since),
     selectAll<QtyLite & { sheets: unknown }>((a, b) =>
       db().from("quantities").select(`${QTY_COLS}, sheets!inner(job_id)`).eq("sheets.job_id", job.id).order("created_at").order("id").range(a, b),
     ),
+    workspaceCurrency(job.workspace_id),
   ]);
-  const { sets, sheets, bill } = billFor(job, jd, used);
+  const { sets, sheets, bill } = billFor(job, jd, used, currency);
   const setById = new Map(sets.map((s) => [s.id, s]));
   const ordered = [...sheets].sort((a, b) => (setById.get(a.set_id)?.seq ?? 0) - (setById.get(b.set_id)?.seq ?? 0) || a.page_index - b.page_index);
 
@@ -256,10 +267,11 @@ export async function buildJobDetail(job: JobRow): Promise<JobDetailViewX> {
   for (const q of qtys) if (doneIds.has(q.sheet_id)) qBySheet.set(q.sheet_id, [...(qBySheet.get(q.sheet_id) ?? []), q]);
 
   const unsub = ordered.filter((s) => s.trade_relevant && s.status === "queued" && !s.due_at);
-  const unsubCents = unsub.reduce((sum, s) => sum + (bill.pendingPrice.get(s.id) ?? 0) + (job.rush ? RUSH_SHEET_CENTS : 0), 0);
+  const unsubCents = unsub.reduce((sum, s) => sum + (bill.pendingPrice.get(s.id) ?? 0) + (job.rush ? rateCard(currency).rushCents : 0), 0);
 
   return {
     ...toJobView(job, sheets, sets.length > 0, bill.totalCents),
+    currency,
     sets: sets.map((s, i) => ({
       id: s.id,
       kind: s.kind,

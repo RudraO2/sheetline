@@ -6,8 +6,7 @@ import { errorMessage } from "@/lib/client/api";
 import { ADDENDUM_STEPS, newAddendumCtx, previousVersion, runAddendum, sampleFile } from "@/lib/client/pipeline";
 import { useStepRun } from "@/lib/client/use-step-run";
 import { revalidate } from "@/lib/client/use-get";
-import { dateOnly, money, moneyShort, plural, sheetLabel } from "@/lib/client/format";
-import { REVISED_SHEET_CENTS } from "@/lib/domain/pricing";
+import { dateOnly, money, moneyShort, plural, sheetLabel, displayRates } from "@/lib/client/format";
 import { RECHECK_RULE, changeSkipsTrade } from "@/lib/domain/bill";
 import { cn } from "@/lib/client/cn";
 import { Button } from "@/components/ui/button";
@@ -47,11 +46,11 @@ export type RevisedBill = { cents: number | null; label: string; tone: Tone; pen
 
 /** The bill line for one replaced sheet, in the words the customer sees. */
 export function revisedBill(s: SheetView): RevisedBill {
-  if (!s.tradeRelevant) return { cents: 0, label: "$0: not your trade", tone: "neutral" };
+  if (!s.tradeRelevant) return { cents: 0, label: `${moneyShort(0)}: not your trade`, tone: "neutral" };
   if (!s.change) return { cents: null, label: "Waiting for the comparison", tone: "accent", pending: true };
   if (s.status === "unchanged" || s.change.visiblyChanged === false)
-    return { cents: 0, label: "$0: replaced but nothing visibly changed", tone: "neutral" };
-  const cents = s.priceCents ?? REVISED_SHEET_CENTS;
+    return { cents: 0, label: `${moneyShort(0)}: replaced but nothing visibly changed`, tone: "neutral" };
+  const cents = s.priceCents ?? displayRates().revisedCents;
   return { cents, label: `${moneyShort(cents)}: re-takeoff`, tone: "ok" };
 }
 
@@ -112,7 +111,7 @@ function ReplacedSheet({ job, sheet, quote }: { job: JobDetailView; sheet: Sheet
             <p className="text-[12px] font-medium text-muted">Bill line</p>
             <p className="mt-0.5 text-ink">
               {job.name}, {sheetLabel(sheet)}:{" "}
-              {bill.pending ? "priced after the comparison" : bill.cents ? `re-takeoff, ${money(bill.cents)}` : bill.label.replace(/^\$0: /, "$0, ")}
+              {bill.pending ? "priced after the comparison" : bill.cents ? `re-takeoff, ${money(bill.cents)}` : bill.label.replace(/^([^:]+): /, "$1, ")}
             </p>
             {!bill.pending && bill.cents && changeSkipsTrade(sheet.change?.summary) ? <p className="mt-1 text-[12px] text-ink-2">{RECHECK_RULE}</p> : null}
           </div>
@@ -168,7 +167,7 @@ function AddendumResult({ job, set }: { job: JobDetailView; set: JobDetailView["
             <p className="font-mono text-[18px] font-semibold text-ink tabular">{pending ? "…" : money(total)}</p>
             {!pending && billed ? (
               <p className="font-mono text-[12px] text-muted tabular">
-                {billed} × {money(REVISED_SHEET_CENTS)}
+                {billed} × {money(displayRates().revisedCents)}
               </p>
             ) : null}
           </div>
@@ -178,7 +177,7 @@ function AddendumResult({ job, set }: { job: JobDetailView; set: JobDetailView["
         {n?.summary ? <p className="max-w-3xl text-[14px] leading-relaxed text-ink-2">{n.summary}</p> : null}
         {specOnly ? (
           <div className="rounded-lg border border-ok-line bg-ok-soft px-4 py-3">
-            <p className="text-[15px] font-semibold text-ok">$0: this addendum changes specifications only</p>
+            <p className="text-[15px] font-semibold text-ok">{moneyShort(0)}: this addendum changes specifications only</p>
             <p className="mt-1 text-[13px] text-ink-2">No drawing sheet was replaced, so there is nothing to re-measure.</p>
             {n?.otherChanges?.length ? (
               <ul className="mt-2 space-y-1.5">

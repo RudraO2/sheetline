@@ -9,7 +9,7 @@ import { usedThisPeriod } from "./usage";
 import { QTY_COLS, selectAll, toSheetView, type DeskSheetViewX, type SheetViewX } from "./views";
 import { SHEET_COLS, type JobRow, type QuantityRow, type SheetRow, type StoredChange, type WorkspaceRow } from "./rows";
 import type { AddendumParse, TakeoffSuggestion } from "../types";
-import { REVISED_SHEET_CENTS, unitPriceCents } from "../domain/pricing";
+import { rateCard, toCurrency, unitPriceCents } from "../domain/pricing";
 import { describeChange } from "../domain/sheet-index";
 import { OPEN_STATUSES, isOpenStatus } from "../domain/jobs";
 import { HttpError, errorText, notFound, withTimeout } from "../domain/util";
@@ -43,40 +43,59 @@ async function quantitiesOf(sheetIds: string[]) {
 }
 
 /** Estimated price shown on a pending sheet: $3 for a revised sheet, else the next tier price this period. */
-function pendingUnitPrice(s: SheetRow, used: number) {
+function pendingUnitPrice(s: SheetRow, used: number, currency?: string | null) {
   if (!(s.trade_relevant && isOpenStatus(s.status))) return null;
-  return s.kind === "revised" ? REVISED_SHEET_CENTS : unitPriceCents("sheets_taken_off", used);
+  return s.kind === "revised" ? rateCard(currency).revisedCents : unitPriceCents("sheets_taken_off", used, currency);
 }
 
-export async function sheetView(s: SheetCtx): Promise<SheetViewX> {
-  const [urls, q, used] = await Promise.all([
+export async function sheetView(s: SheetCtx): Promise<SheetViewX & { currency?: string; unitSystem?: "imperial" | "metric"; country?: string }> {
+  const [urls, q, used, info] = await Promise.all([
     signPaths("renders", [s.image_path, s.thumb_path]),
     quantitiesOf([s.id]),
     usedThisPeriod(s.jobs.workspace_id),
+    workspaceInfo([s.jobs.workspace_id]),
   ]);
-  return toSheetView(s, { set: s.plan_sets, urls, quantities: q.get(s.id) ?? [], pendingPrice: pendingUnitPrice(s, used) });
+  const w = info.get(s.jobs.workspace_id);
+  return {
+    ...toSheetView(s, { set: s.plan_sets, urls, quantities: q.get(s.id) ?? [], pendingPrice: pendingUnitPrice(s, used, w?.currency) }),
+    currency: w?.currency ?? "usd",
+    unitSystem: w?.unitSystem ?? "imperial",
+    country: w?.country,
+  };
 }
 
-async function companyNames(workspaceIds: string[]) {
+type WsInfo = { name: string; currency: string; unitSystem: "imperial" | "metric"; country: string | undefined };
+
+/** Company name, billing currency, takeoff units and country of each workspace. */
+async function workspaceInfo(workspaceIds: string[]) {
   const ids = [...new Set(workspaceIds)];
-  if (!ids.length) return new Map<string, string>();
-  const { data } = await db().from("workspaces").select("id, company_name").in("id", ids);
-  return new Map(((data ?? []) as { id: string; company_name: string }[]).map((w) => [w.id, w.company_name]));
+  if (!ids.length) return new Map<string, WsInfo>();
+  const { data } = await db().from("workspaces").select("id, company_name, currency, unit_system, address").in("id", ids);
+  type Row = { id: string; company_name: string; currency: string | null; unit_system: string | null; address: { country?: string } | null };
+  return new Map(
+    ((data ?? []) as Row[]).map((w): [string, WsInfo] => [
+      w.id,
+      { name: w.company_name, currency: toCurrency(w.currency), unitSystem: w.unit_system === "metric" ? "metric" : "imperial", country: w.address?.country },
+    ]),
+  );
 }
 
 async function toDeskViews(rows: SheetCtx[], withQuantities = false): Promise<DeskSheetViewX[]> {
   const wsIds = [...new Set(rows.map((r) => r.jobs.workspace_id))];
   const [urls, names, q, usedByWs] = await Promise.all([
     signPaths("renders", rows.flatMap((r) => [r.image_path, r.thumb_path])),
-    companyNames(wsIds),
+    workspaceInfo(wsIds),
     withQuantities ? quantitiesOf(rows.map((r) => r.id)) : Promise.resolve(new Map<string, QuantityRow[]>()),
     Promise.all(wsIds.map(async (id) => [id, await usedThisPeriod(id)] as const)).then((e) => new Map(e)),
   ]);
   return rows.map((r) => ({
-    ...toSheetView(r, { set: r.plan_sets, urls, quantities: q.get(r.id) ?? [], pendingPrice: pendingUnitPrice(r, usedByWs.get(r.jobs.workspace_id) ?? 0) }),
+    ...toSheetView(r, { set: r.plan_sets, urls, quantities: q.get(r.id) ?? [], pendingPrice: pendingUnitPrice(r, usedByWs.get(r.jobs.workspace_id) ?? 0, names.get(r.jobs.workspace_id)?.currency) }),
     jobId: r.jobs.id,
     jobName: r.jobs.name,
-    companyName: names.get(r.jobs.workspace_id) ?? "Customer",
+    companyName: names.get(r.jobs.workspace_id)?.name ?? "Customer",
+    currency: names.get(r.jobs.workspace_id)?.currency ?? "usd",
+    unitSystem: names.get(r.jobs.workspace_id)?.unitSystem ?? "imperial",
+    country: names.get(r.jobs.workspace_id)?.country,
     bidDueAt: r.jobs.bid_due_at,
     rush: r.due_at ? r.rush : r.jobs.rush,
   }));

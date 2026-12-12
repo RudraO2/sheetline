@@ -5,14 +5,16 @@ import { Wordmark } from "@/components/brand";
 import { SiteFooter } from "@/components/site-footer";
 import { ButtonA } from "@/components/ui/button";
 import { MAINE_ADDENDA, MaineExampleTable, maineBill } from "@/components/pricing/maine-example";
-import { PACK, RateTable, TRIAL_SHEETS } from "@/components/pricing/rate-table";
+import { PACK, TRIAL_SHEETS } from "@/components/pricing/rate-table";
+import { LandingPrices } from "@/components/landing/price-switcher";
 import {
+  RATE_CARDS,
   REVISED_SHEET_CENTS,
-  RUSH_SHEET_CENTS,
   TAKEOFF_TIERS,
-  TRIAL_CREDIT_CENTS,
   TRUSTED_CAP_RAISED_CENTS,
   TRUSTED_CAP_START_CENTS,
+  formatMoney,
+  formatMoneyShort,
   formatUsd,
 } from "@/lib/domain/pricing";
 import { moneyShort } from "@/lib/client/format";
@@ -60,7 +62,7 @@ function AddendumBillCard() {
         <li className="flex items-center gap-3 px-5 py-2.5">
           <span className="w-14 shrink-0 font-mono text-[12px] whitespace-nowrap text-muted">+4</span>
           <span className="min-w-0 flex-1 truncate text-[13px] text-muted">GI001–GI003 and AD101: not replaced</span>
-          <span className="w-14 text-right font-mono text-[13px] text-ok tabular">$0.00</span>
+          <span className="w-14 text-right font-mono text-[13px] text-ok tabular">{formatMoney(0, "usd")}</span>
         </li>
       </ul>
       <div className="flex items-center justify-between px-5 py-4">
@@ -82,7 +84,7 @@ const BILL_STEPS = [
   },
   {
     title: "Spec-only addenda and late sheets",
-    body: "An addendum that only changes specifications costs $0. A sheet we deliver after the promised time is credited back without you asking.",
+    body: `An addendum that only changes specifications costs ${formatMoneyShort(0, "usd")}. A sheet we deliver after the promised time is credited back without you asking.`,
   },
 ];
 
@@ -112,7 +114,7 @@ const TRUST = [
   },
   {
     title: "Then billed after delivery, with a cap",
-    body: `After your first paid invoice you are billed monthly for sheets already delivered, with a spending cap of ${moneyShort(TRUSTED_CAP_START_CENTS)}. The cap rises to ${moneyShort(TRUSTED_CAP_RAISED_CENTS)} after ${CAP_RAISE_AFTER_INVOICES} paid invoices. If a month reaches the cap early, Stripe invoices right away.`,
+    body: `After your first paid invoice you are billed monthly for sheets already delivered, with a spending cap of ${moneyShort(TRUSTED_CAP_START_CENTS)} (${formatMoneyShort(RATE_CARDS.gbp.capStartCents, "gbp")} in pounds, ${formatMoneyShort(RATE_CARDS.eur.capStartCents, "eur")} in euros). The cap rises to ${moneyShort(TRUSTED_CAP_RAISED_CENTS)} (${formatMoneyShort(RATE_CARDS.gbp.capRaisedCents, "gbp")}, ${formatMoneyShort(RATE_CARDS.eur.capRaisedCents, "eur")}) after ${CAP_RAISE_AFTER_INVOICES} paid invoices. If a month reaches the cap early, Stripe invoices right away.`,
   },
   {
     title: "A late sheet is credited automatically",
@@ -165,7 +167,7 @@ export default function Landing() {
         <section className="border-b border-line bg-canvas">
           <div className="mx-auto grid max-w-6xl grid-cols-1 items-center gap-12 px-5 py-14 md:py-20 lg:grid-cols-[1.15fr_0.85fr]">
             <div>
-              <p className="text-[14px] font-medium text-accent">Takeoffs for drywall and paint subcontractors</p>
+              <p className="text-[14px] font-medium text-accent">Takeoffs for drywall and paint subcontractors anywhere outside India</p>
               <h1 className="mt-3 text-[38px] leading-[1.06] font-semibold tracking-[-0.02em] text-ink md:text-[52px]">
                 Drywall takeoffs by Claude, checked by people, billed only for sheets that changed.
               </h1>
@@ -179,12 +181,17 @@ export default function Landing() {
                   Try it as Lone Star Drywall
                   <ArrowRight className="size-4" aria-hidden />
                 </ButtonA>
+                <ButtonA href="/start?persona=uk" variant="secondary" size="lg">
+                  Try it as a UK contractor
+                </ButtonA>
                 <ButtonA href="#bill" variant="secondary" size="lg">
                   How the bill works
                 </ButtonA>
               </div>
               <p className="mt-5 max-w-xl text-[13px] text-muted">
-                You act as Lone Star Drywall, a drywall subcontractor in Austin, Texas. Payments run on a Stripe sandbox: use the test card{" "}
+                Lone Star Drywall is a drywall subcontractor in Austin, Texas, billed in US dollars with quantities in feet and gallons. The
+                UK contractor, Northgate Plasterboard in Manchester, is billed in pounds and gets plasterboard takeoffs in metres, square
+                metres and litres. Both are fictional. Payments run on a Stripe sandbox: use the test card{" "}
                 <span className="font-mono text-ink-2">4242 4242 4242 4242</span>, any future date, any CVC.
               </p>
             </div>
@@ -246,38 +253,11 @@ export default function Landing() {
           <div className="mx-auto max-w-6xl px-5 py-16">
             <h2 className="text-[28px] font-semibold tracking-tight text-ink">Prices</h2>
             <p className="mt-2 max-w-2xl text-[16px] text-ink-2">
-              US dollars, cards only, for customers outside India. These are the same prices on the Stripe quote you accept before any work
-              starts.
+              Cards only, for customers anywhere outside India. You pay in one of eight currencies: US dollars, British pounds, euros,
+              Australian, Canadian, New Zealand and Singapore dollars, or UAE dirhams. The rest of Europe pays in euros and everyone else in
+              US dollars. These are the same prices on the Stripe quote you accept before any work starts.
             </p>
-            <div className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-[1.5fr_1fr]">
-              <div className="rounded-xl border border-line bg-surface px-5 py-2">
-                <RateTable />
-              </div>
-              <div className="flex flex-col gap-6">
-                <div className="rounded-xl border border-line bg-surface p-5">
-                  <p className="text-[13px] font-medium text-muted">Free trial</p>
-                  <p className="mt-1 text-[22px] font-semibold tracking-tight text-ink">{TRIAL_SHEETS} sheets free</p>
-                  <p className="mt-2 text-[14px] leading-relaxed text-ink-2">
-                    Save a card through Stripe Checkout and get {formatUsd(TRIAL_CREDIT_CENTS)} of promotional sheet credits. Once per card:
-                    the same card cannot start a second trial on another account.
-                  </p>
-                </div>
-                <div className="rounded-xl border border-line bg-surface p-5">
-                  <p className="text-[13px] font-medium text-muted">Prepaid pack</p>
-                  <p className="mt-1 text-[22px] font-semibold tracking-tight text-ink">
-                    {PACK.sheets}-sheet pack for {moneyShort(PACK.priceCents)}
-                  </p>
-                  <p className="mt-2 text-[14px] leading-relaxed text-ink-2">
-                    Paid once through Stripe Checkout. It becomes {formatUsd(PACK.priceCents)} of prepaid sheet credits, used against your
-                    sheet charges before your card is.
-                  </p>
-                </div>
-                <p className="text-[13px] text-muted">
-                  Rush adds {formatUsd(RUSH_SHEET_CENTS)} per sheet for a 24-hour turnaround. Tiers count first takeoffs per calendar
-                  month.
-                </p>
-              </div>
-            </div>
+            <LandingPrices />
           </div>
         </section>
 
@@ -304,11 +284,12 @@ export default function Landing() {
             <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-2">
               <div className="rounded-xl border border-line bg-surface p-6">
                 <p className="text-[13px] font-medium text-muted">The customer</p>
-                <h3 className="mt-1 text-[18px] font-semibold text-ink">Drywall and paint subcontractors</h3>
+                <h3 className="mt-1 text-[18px] font-semibold text-ink">Drywall, plasterboard and paint subcontractors outside India</h3>
                 <p className="mt-2 text-[14px] leading-relaxed text-ink-2">
                   Owners and estimators at firms that bid 10 to 20 jobs a month and buy takeoffs from outside estimators. You upload plan
-                  sets and addenda and get quantities back per sheet: linear feet of wall by partition type, square feet of board, door
-                  counts, gallons of paint.
+                  sets and addenda (tender addenda in the UK) and get quantities back per sheet: wall length by partition type, board
+                  area, door counts and paint, in feet and gallons or in metres, square metres and litres. Firms in the US, the UK,
+                  Ireland, Canada, Australia, New Zealand, the UAE and Singapore are billed in their own currency.
                 </p>
               </div>
               <div className="rounded-xl border border-line bg-surface p-6">
@@ -336,6 +317,9 @@ export default function Landing() {
             <div className="flex flex-wrap gap-3">
               <ButtonA href="/start" variant="primary" size="lg">
                 Try it as Lone Star Drywall
+              </ButtonA>
+              <ButtonA href="/start?persona=uk" variant="secondary" size="lg">
+                Try it as a UK contractor
               </ButtonA>
               <Link href="/desk" className="inline-flex h-11 items-center px-2 text-[14px] font-medium text-accent hover:underline">
                 Estimator desk

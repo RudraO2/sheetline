@@ -82,8 +82,22 @@ export const getWorkspace = () => call<WorkspaceResponse>("GET", "/api/workspace
 /** Retries the Stripe customer + test clock + quote creation after /start failed (?setup_error=1). */
 export const retryStripeSetup = () => call<{ workspace: WorkspaceView; alreadySetUp?: boolean }>("POST", "/api/workspace/stripe-retry", {});
 
-export const patchWorkspace = (input: { companyName?: string; contactName?: string | null; email?: string; address?: Address }) =>
-  call<{ workspace: WorkspaceView; stripeSynced?: boolean; stripeError?: string | null }>("PATCH", "/api/workspace", input);
+export const patchWorkspace = (input: {
+  companyName?: string;
+  contactName?: string | null;
+  email?: string;
+  address?: Address;
+  unitSystem?: "imperial" | "metric";
+}) =>
+  call<{
+    workspace: WorkspaceView;
+    stripeSynced?: boolean;
+    stripeError?: string | null;
+    /** The new country moved the billing currency (only before the rate card is accepted). */
+    currencyChanged?: boolean;
+    /** The rate card is accepted, so the currency stays as it is. */
+    currencyLocked?: boolean;
+  }>("PATCH", "/api/workspace", input);
 
 export const acceptQuote = () => call<{ subscriptionId: string | null }>("POST", "/api/quote/accept", {});
 

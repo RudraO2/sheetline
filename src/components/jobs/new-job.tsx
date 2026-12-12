@@ -7,8 +7,7 @@ import { BASE_STEPS, newBaseCtx, runBase, sampleFile, type BaseCtx } from "@/lib
 import { useStepRun } from "@/lib/client/use-step-run";
 import { revalidate, revalidatePrefix } from "@/lib/client/use-get";
 import { useBilling, useJob, useWorkspace } from "@/lib/client/hooks";
-import { RUSH_SHEET_CENTS } from "@/lib/domain/pricing";
-import { money } from "@/lib/client/format";
+import { money, displayRates } from "@/lib/client/format";
 import { setupState } from "@/components/app/setup";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Card, CardHeader, PageHeader } from "@/components/ui/card";
@@ -252,7 +251,7 @@ export function NewJob() {
               checked={rush}
               onChange={setRush}
               label="Rush: 24-hour turnaround"
-              description={`Adds ${money(RUSH_SHEET_CENTS)} per billed sheet.`}
+              description={`Adds ${money(displayRates().rushCents)} per billed sheet.`}
             />
           </div>
         </Card>

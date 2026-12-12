@@ -2,11 +2,11 @@
 import {
   PACK_PRICE_CENTS,
   PACK_SHEETS,
-  REVISED_SHEET_CENTS,
-  RUSH_SHEET_CENTS,
   TAKEOFF_TIERS,
   TRIAL_CREDIT_CENTS,
-  formatUsd,
+  formatMoney,
+  formatMoneyShort,
+  rateCard,
 } from "@/lib/domain/pricing";
 import { cn } from "@/lib/client/cn";
 
@@ -20,15 +20,15 @@ export type RateRow = {
   zero?: boolean;
 };
 
-export function takeoffTierRows(): RateRow[] {
+export function takeoffTierRows(currency?: string | null, board = "drywall"): RateRow[] {
   let from = 1;
-  return TAKEOFF_TIERS.map((t, i) => {
+  return rateCard(currency).takeoffTiers.map((t, i) => {
     const label = Number.isFinite(t.upTo) ? `sheets ${from}–${t.upTo} in a month` : `sheet ${from} and up in a month`;
     const row: RateRow = {
       key: `tier-${i}`,
       what: `First takeoff, ${label}`,
-      detail: i === 0 ? "Each sheet that matters for drywall or paint." : undefined,
-      price: formatUsd(t.cents),
+      detail: i === 0 ? `Each sheet that matters for ${board} or paint.` : undefined,
+      price: formatMoney(t.cents, currency),
       unit: "per sheet",
       meter: "sheets_taken_off",
     };
@@ -37,14 +37,16 @@ export function takeoffTierRows(): RateRow[] {
   });
 }
 
-export function rateRows(): RateRow[] {
+export function rateRows(currency?: string | null, board = "drywall"): RateRow[] {
+  const rc = rateCard(currency);
+  const zero = formatMoneyShort(0, currency);
   return [
-    ...takeoffTierRows(),
+    ...takeoffTierRows(currency, board),
     {
       key: "revised",
       what: "Re-takeoff of a sheet the architect replaced in an addendum",
       detail: "The architect's own words are quoted next to the line.",
-      price: formatUsd(REVISED_SHEET_CENTS),
+      price: formatMoney(rc.revisedCents, currency),
       unit: "per sheet",
       meter: "sheets_revised",
     },
@@ -52,15 +54,15 @@ export function rateRows(): RateRow[] {
       key: "rush",
       what: "Rush: 24-hour turnaround",
       detail: "Added on top of the sheet price.",
-      price: `+${formatUsd(RUSH_SHEET_CENTS)}`,
+      price: `+${formatMoney(rc.rushCents, currency)}`,
       unit: "per sheet",
       meter: "rush_sheets",
     },
     {
       key: "not-trade",
-      what: "Sheets outside drywall and paint",
+      what: `Sheets outside ${board} and paint`,
       detail: "Structural, mechanical, electrical, plumbing, civil, site, specification pages, cover.",
-      price: "$0",
+      price: zero,
       meter: null,
       zero: true,
     },
@@ -68,7 +70,7 @@ export function rateRows(): RateRow[] {
       key: "spec-only",
       what: "Addendum that changes specifications only",
       detail: "No drawing sheet replaced, nothing to re-measure.",
-      price: "$0",
+      price: zero,
       meter: null,
       zero: true,
     },
@@ -76,7 +78,7 @@ export function rateRows(): RateRow[] {
       key: "late",
       what: "Sheet delivered after the time we promised",
       detail: "Billed, then credited back automatically.",
-      price: "$0 net",
+      price: `${zero} net`,
       meter: null,
       zero: true,
     },
@@ -85,8 +87,19 @@ export function rateRows(): RateRow[] {
 
 export const TRIAL_SHEETS = Math.round(TRIAL_CREDIT_CENTS / TAKEOFF_TIERS[0].cents);
 
-export function RateTable({ showMeters = true, className }: { showMeters?: boolean; className?: string }) {
-  const rows = rateRows();
+export function RateTable({
+  showMeters = true,
+  className,
+  currency,
+  board,
+}: {
+  showMeters?: boolean;
+  className?: string;
+  currency?: string | null;
+  /** Trade word for the board: "drywall" (US, Canada) or "plasterboard" (UK, Ireland, Australia, New Zealand). */
+  board?: string;
+}) {
+  const rows = rateRows(currency, board);
   return (
     <div className={cn("overflow-x-auto", className)}>
       <table className="w-full border-collapse text-left text-[14px]">

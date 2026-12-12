@@ -6,7 +6,8 @@ import type Stripe from "stripe";
 import type { BillingView } from "../types";
 import { METER_LABELS } from "../domain/pricing";
 import { stripe, stripeErrorMessage } from "./client";
-import { METERED_PRICE_IDS, METERS, meterForPrice } from "./catalog";
+import { meteredPriceIds, METERS, meterForPrice } from "./catalog";
+import { toCurrency } from "../domain/pricing";
 import { archiveAlert, createAlert } from "./alerts";
 import type { Meter } from "../types";
 import { BILLING_TTL_MS, background, billingCache, currentGeneration, invalidateBilling, lastEventPull, stillCurrent, swr } from "./cache";
@@ -107,7 +108,7 @@ function previewLineText(l: Stripe.InvoiceLineItem): string {
   const qty = l.quantity ?? null;
   if (meter && qty !== null) {
     const unit = qty > 0 ? Math.round(l.amount / qty) : null;
-    return `${METER_LABELS[meter]}: ${qty}${unit !== null ? ` x ${usd(unit)}` : ""}`;
+    return `${METER_LABELS[meter]}: ${qty}${unit !== null ? ` x ${usd(unit, l.currency)}` : ""}`;
   }
   return l.description ?? "Line";
 }
@@ -193,19 +194,20 @@ type CreditsSnapshot = { grants: Stripe.Billing.CreditGrant[]; available: number
 function cachedCredits(ws: WorkspaceRow, cust: string): Promise<CreditsSnapshot | undefined> {
   return swr<CreditsSnapshot>(ws.id, `credits:${cust}`, { ttlMs: TTL.credits }, async () => {
     const s = stripe();
+    const cur = toCurrency(ws.currency);
     const [grants, main] = await Promise.all([
       listGrants(cust),
       s.billing.creditBalanceSummaries.retrieve({
         customer: cust,
-        filter: { type: "applicability_scope", applicability_scope: { prices: METERED_PRICE_IDS.map((id) => ({ id })) } },
+        filter: { type: "applicability_scope", applicability_scope: { prices: meteredPriceIds(cur).map((id) => ({ id })) } },
       }),
     ]);
-    const usable = grants.filter((g) => !g.voided_at && g.amount.monetary?.currency === "usd");
+    const usable = grants.filter((g) => !g.voided_at && g.amount.monetary?.currency === cur);
     const perGrant = await mapLimit(usable, 6, async (g) => {
       const sum = await s.billing.creditBalanceSummaries
         .retrieve({ customer: cust, filter: { type: "credit_grant", credit_grant: g.id } })
         .catch(() => null);
-      const b = sum?.balances.find((x) => (x.available_balance.monetary?.currency ?? "usd") === "usd");
+      const b = sum?.balances.find((x) => (x.available_balance.monetary?.currency ?? cur) === cur);
       return {
         id: g.id,
         coversAll: grantCoversAll(g),
@@ -216,7 +218,7 @@ function cachedCredits(ws: WorkspaceRow, cust: string): Promise<CreditsSnapshot 
     let available = 0;
     let ledger = 0;
     for (const b of main.balances ?? []) {
-      if ((b.available_balance.monetary?.currency ?? "usd") !== "usd") continue;
+      if ((b.available_balance.monetary?.currency ?? cur) !== cur) continue;
       available += b.available_balance.monetary?.value ?? 0;
       ledger += b.ledger_balance.monetary?.value ?? 0;
     }
@@ -326,6 +328,7 @@ async function buildBillingView(ws: WorkspaceRow, opts: { waitAll: boolean }): P
   refreshEventFeed(ws);
 
   const base = {
+    currency: toCurrency(ws.currency),
     tier: ws.tier,
     thresholdCapCents: ws.threshold_cap_cents,
     customerId: cust,
@@ -383,7 +386,7 @@ async function buildBillingView(ws: WorkspaceRow, opts: { waitAll: boolean }): P
     : (dbInvoices ?? []).filter((r) => !hiddenInvoice(r.billing_reason, r.total)).map(invoiceViewFromRow);
 
   const stripeAvailableCents = credits?.available ?? 0;
-  const accruedCents = period ? ledgerCostCents(ledger) : 0;
+  const accruedCents = period ? ledgerCostCents(ledger, ws.currency) : 0;
   const used = ledger.sheets_taken_off;
   const myTriggers = (triggers ?? []).filter((t) => t.alertId && t.alertId === ws.stripe_alert_id);
   const budgetSheets = ws.budget_sheets;
