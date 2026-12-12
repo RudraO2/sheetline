@@ -151,12 +151,47 @@ civil), the rule decision is kept and the model only words the reason; the model
 - Node scripts use `pdfjs-dist/legacy/build/pdf.mjs` with `@napi-rs/canvas` (`scripts/pdf-node.ts`); text extraction
   shares `text.ts`, so Node and browser give the same `PageText`.
 
+## Claude automatic takeoff on Maine BGS 3809 (12 Dec)
+
+`src/lib/ai/claude.ts` `claudeAutoTakeoff` sends Claude Sonnet 5.5 (adaptive thinking, effort high, structured
+output) the whole 2400 px render plus its four overlapping quarters at full resolution (`sheetQuarters`, pngjs). The
+API scales a whole 42 x 30 in sheet down to about 1568 px, where wall type tags (S3A, SF2A) and dimension strings are
+unreadable; with the quarters Claude reads them. Before the change, at effort medium and one image, A1.0 gave one
+"typical partition" of 300 LF marked "tags not legible", and A1.1, A1.2, A8.0, AI1.0 gave no walls at all.
+
+The sample `public/samples/maine-3809/` is cut from the public bid set (https://www.maine.gov/dafs/bgs/node/42,
+SMCC Health Science Center Renovations): `drawings.pdf` is 10 of the 59 sheets (A0.3A, A1.0, A1.1, A1.2, A4.2,
+A8.0, AI0.1, AI1.0, AI1.1, AI1.2), pages copied unchanged with pdf-lib. `addendum-3.pdf` is the whole Addendum 3
+(specs only, bid date moved to 31 Jul). `addendum-4.pdf` is an excerpt of Addendum 4: the narrative page, the four
+reissued architectural sheets (A4.2, AI0.1, AI1.0, AI1.2, all revision 4, all in the base excerpt) and the 17 pages of
+RFI responses; the civil sheets, cover and spec sections are left out. The rules read Addendum 4 as replacing exactly
+those 4 sheets and Addendum 3 as spec-only.
+
+Offline run (`scripts/ai-auto-takeoff-pdf.ts`, all 10 sheets in parallel, 10-34 s each, longest 34 s):
+
+| Sheet | Walls (types, LF) | Lines | Notes |
+|---|---|---|---|
+| A1.0 ground floor plan | 3 types, 407 LF (S3A, furring on existing walls, stair enclosures) | 22 | doors, rooms, boards, studs, track, paint |
+| A1.1 first floor plan | 2 types, 28 LF | 16 | only the IT 125 area is new work |
+| A1.2 second floor plan | 4 types, 87 LF | 26 | |
+| A8.0 ground floor RCP | 1, 300 LF | 9 | reads 8'-8" ceiling as wall height; GWB soffits |
+| AI1.0 finish plan ground | 1, 180 LF | 12 | doors, frames, window frames, rooms |
+| AI1.1 / AI1.2 finish plans | 21 LF / 59 LF | 9 / 9 | mostly existing, out of scope |
+| A4.2 stair/shaft details | 1, 35 LF shaft wall | 9 | height 34.8 ft from the shaft sections |
+| A0.3A door schedule | none | 2 | doors and frames to paint |
+| AI0.1 notes and finish schedule | none | 1 | |
+
+Numbers vary a little run to run (A1.0 gave 440 LF and 21 lines on an earlier run). The RCP and the finish plans show
+the same walls as the floor plan, so a reviewer has to keep walls from double counting across sheets; Claude notes
+this in its reviewer notes. Wall height is the desk default (10 ft) on most sheets because the plans give none.
+
 ## Known gaps
 
-- Only Maine 3843 (and the 59-sheet 3809 set for the heuristics) has been tested. Sheets with no text layer (scans) get
+- Only Maine 3843 and 3809 have been tested. Sheets with no text layer (scans) get
   no sheet number or title from the rules; the model sees only the text digest, not the image, so they need a person.
-- Takeoff suggestions read text only. They do not measure walls or count tags drawn as symbols; lengths and areas are
-  always `qty: null` for the estimator to measure. Room detection needs a room name with its number right under it.
+- The rules-based takeoff suggestions read text only and leave lengths as `qty: null`. Claude's automatic takeoff
+  (above) measures walls and counts doors and rooms from the image; the rules remain its fallback hints.
+  Room detection needs a room name with its number right under it.
 - The change summary sees crops, not the whole sheet; the UI currently crops the union of all boxes (see
   `docs/requests.md`), which works but is slower and less specific than `makeChangeCrops`.
 - Free-tier quota is the main risk on demo day (see above).
@@ -169,6 +204,8 @@ All AI scripts need the react-server condition (the AI module imports `server-on
   writes the fixture and renders. AI answers are cached in `node_modules/.cache/sheetline-ai` (a re-run makes no model
   calls; delete the folder to ask again).
 - `npx tsx --conditions=react-server scripts/ai-smoke.ts`: one tiny call to check the key and models.
+- `npx tsx --conditions=react-server scripts/ai-auto-takeoff-pdf.ts <pdf> <page,...> [--width=2400] [--save]`: Claude's
+  automatic takeoff on pages of a local PDF, as the server runs it (prints lines, saves nothing).
 - `npx tsx --conditions=react-server scripts/ai-change-test.ts <old.png> <new.png> [minimal|low] [timeoutMs]`: times one change summary.
 - `npx tsx scripts/ai-models.ts`: lists the Gemini models the key can use.
 - `npx tsx scripts/pdf-heuristics.ts <pdf>`, `scripts/pdf-addendum-test.ts <pdf>`, `scripts/pdf-assist-test.ts <pdf> <page...>`,

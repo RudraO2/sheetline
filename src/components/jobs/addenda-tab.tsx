@@ -19,13 +19,27 @@ import { PdfPicker } from "./pdf-picker";
 import { SheetCompare } from "./sheet-compare";
 import { setTitle } from "./sheets-tab";
 
-const SAMPLE_ADDENDA = [1, 2, 3].map((n, i) => ({
-  n,
-  url: `/samples/maine-3843/addendum-${n}.pdf`,
-  path: `sample:maine-3843/addendum-${n}.pdf`,
-  fileName: `maine-bgs-3843-addendum-${n}.pdf`,
-  pages: [5, 34, 6][i],
-}));
+const sampleAddenda = (project: string, list: { n: number; pages: number; note: string }[]) =>
+  list.map((a) => ({
+    ...a,
+    url: `/samples/maine-${project}/addendum-${a.n}.pdf`,
+    path: `sample:maine-${project}/addendum-${a.n}.pdf`,
+    fileName: `maine-bgs-${project}-addendum-${a.n}.pdf`,
+  }));
+
+// The real addenda of each sample project, in issue order. 3809 addendum 4 is an excerpt: the narrative page, the four
+// reissued architectural sheets and the RFI responses (the civil sheets and spec sections are left out).
+const SAMPLE_ADDENDA = {
+  "3809": sampleAddenda("3809", [
+    { n: 3, pages: 3, note: "specs only, bid date moved" },
+    { n: 4, pages: 22, note: "4 reissued sheets" },
+  ]),
+  "3843": sampleAddenda("3843", [
+    { n: 1, pages: 5, note: "2 reissued sheets" },
+    { n: 2, pages: 34, note: "3 reissued sheets" },
+    { n: 3, pages: 6, note: "specs only" },
+  ]),
+};
 
 const norm = (n: string | null | undefined) => (n ?? "").replace(/[\s.\-_]/g, "").toUpperCase();
 
@@ -221,6 +235,8 @@ export function AddendaTab({ job }: { job: JobDetailView }) {
   const hasBase = job.sets.some((s) => s.kind === "base");
   const addenda = useMemo(() => job.sets.filter((s) => s.kind === "addendum").sort((a, b) => b.seq - a.seq), [job.sets]);
   const usedNames = new Set(job.sets.map((s) => s.fileName));
+  const project = job.sets.some((s) => s.kind === "base" && !!s.fileName?.includes("3843")) ? "3843" : "3809";
+  const samples = SAMPLE_ADDENDA[project];
   const busy = run.phase === "running" || loading !== null;
 
   async function process(f: File, samplePath?: string) {
@@ -238,7 +254,7 @@ export function AddendaTab({ job }: { job: JobDetailView }) {
   }
 
   async function sample(n: number) {
-    const s = SAMPLE_ADDENDA.find((x) => x.n === n)!;
+    const s = samples.find((x) => x.n === n)!;
     setLoading(n);
     setError(null);
     try {
@@ -266,16 +282,19 @@ export function AddendaTab({ job }: { job: JobDetailView }) {
             </Button>
           </div>
           <div>
-            <p className="text-[13px] font-medium text-ink">Or use the Maine BGS 3843 addenda</p>
+            <p className="text-[13px] font-medium text-ink">Or use the Maine BGS {project} addenda</p>
             <p className="mt-0.5 text-[13px] text-muted">The real addenda issued for this project, in order.</p>
             <ul className="mt-3 space-y-2">
-              {SAMPLE_ADDENDA.map((s) => {
+              {samples.map((s) => {
                 const used = usedNames.has(s.fileName);
                 return (
                   <li key={s.n} className="flex items-center justify-between gap-3 rounded-md border border-line px-3 py-2">
                     <span className="text-[13px]">
                       <span className="font-medium text-ink">Addendum {s.n}</span>
-                      <span className="text-muted"> · {s.pages} pages</span>
+                      <span className="text-muted">
+                        {" "}
+                        · {s.pages} pages · {s.note}
+                      </span>
                     </span>
                     {used ? (
                       <Chip tone="ok" dot>

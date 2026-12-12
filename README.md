@@ -24,7 +24,7 @@ Then the architect issues an addendum, often days before bid day. The sub pays a
 - **Addenda bill only replaced sheets.** Sheetline reads the addendum letter, quotes the architect's own words ("Sheet AE101 ... DELETE and REPLACE"), diffs old and new drawings pixel by pixel, and outlines what moved. The bill is the replaced, trade-relevant sheets at $3 each. A spec-only addendum is $0.
 - **Late is free.** A sheet delivered after its promised time is credited back automatically.
 
-Tested on public bid documents from the State of Maine Bureau of General Services (project 3843): sheet numbers, titles, revisions and trade relevance 11/11 correct, all three addenda read correctly, and 5/5 architect quotes word for word.
+Tested on public bid documents from the State of Maine Bureau of General Services (project 3843): sheet numbers, titles, revisions and trade relevance 11/11 correct, all three addenda read correctly, and 5/5 architect quotes word for word. Claude's takeoff was tested on 10 sheets of Maine BGS project 3809 (a college health science center renovation): walls measured on 7 of 10 sheets, every sheet answered in 10-34 s.
 
 ## Pricing
 
@@ -60,9 +60,10 @@ Tested on public bid documents from the State of Maine Bureau of General Service
 
 1. Open https://sheetline-app.vercel.app and click **Try it as Lone Star Drywall**. You get a fresh Stripe sandbox customer on its own test clock.
 2. Accept the rate card, then save a card in Stripe Checkout: `4242 4242 4242 4242`, any future date, any CVC, a US address.
-3. **New job** → use the Maine 3843 sample set → see the sheet index and estimate → submit.
+3. **New job** → **Use the sample set: Maine BGS 3809 health science center** (10 sheets: floor plans, ceiling plan, door schedule, finish plans) → see the sheet index and estimate → submit.
 4. Open the **Estimator desk**. The sheets show **Claude working**, then **Ready for review**. Open one, check or edit a line against the drawing, click **Approve and deliver**. A meter event lands in Stripe.
-5. On the job page, add **Addendum 1** ($6: AE101 and AE501 replaced) and submit it: Claude takes off the replaced sheets automatically and they return to the desk for review. Add **Addendum 3** ($0: specs only).
+   On the ground floor plan A1.0, Claude measured about 400 LF of new partitions in three wall types, counted 11 doors and 11 rooms, and the desk software derived boards, studs, track and paint from those lengths (`docs/engine.md`).
+5. On the job page, add **Addendum 3** ($0: specs only, bid date moved), then **Addendum 4** (A4.2, AI0.1, AI1.0 and AI1.2 reissued: $3 each, $0 for a reissued sheet with no visible change) and submit it: Claude takes off the replaced sheets automatically and they return to the desk for review. The smaller Maine BGS 3843 sample (6 sheets, 3 addenda) is still on the New job page.
 6. **Billing** shows usage, credits and the bill so far. **Demo console** → **Close the month**: the invoice finalizes with credits applied and is paid. To see Prepaid turn into Trusted, buy the 50-sheet pack before closing the month.
 
 ## How it is built

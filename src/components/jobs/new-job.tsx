@@ -18,13 +18,23 @@ import { ErrorState, Notice, Spinner, TableSkeleton } from "@/components/ui/stat
 import { PdfPicker } from "./pdf-picker";
 import { SheetIndexReview } from "./sheet-index";
 
-const SAMPLE = {
-  url: "/samples/maine-3843/drawings.pdf",
-  path: "sample:maine-3843/drawings.pdf",
-  fileName: "maine-bgs-3843-drawings.pdf",
-  name: "Wellness Center Re-Use Renovation (Maine BGS 3843)",
-  location: "Augusta, Maine",
-};
+const SAMPLES = {
+  "3809": {
+    url: "/samples/maine-3809/drawings.pdf",
+    path: "sample:maine-3809/drawings.pdf",
+    fileName: "maine-bgs-3809-drawings.pdf",
+    name: "SMCC Health Science Center Renovations (Maine BGS 3809)",
+    location: "South Portland, Maine",
+  },
+  "3843": {
+    url: "/samples/maine-3843/drawings.pdf",
+    path: "sample:maine-3843/drawings.pdf",
+    fileName: "maine-bgs-3843-drawings.pdf",
+    name: "Wellness Center Re-Use Renovation (Maine BGS 3843)",
+    location: "Augusta, Maine",
+  },
+} as const;
+type SampleKey = keyof typeof SAMPLES;
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const dateInput = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -56,7 +66,7 @@ export function NewJob() {
   const [rush, setRush] = useState(false);
   const [file, setFile] = useState<File | null>(null);
   const [samplePath, setSamplePath] = useState<string | null>(null);
-  const [loadingSample, setLoadingSample] = useState(false);
+  const [loadingSample, setLoadingSample] = useState<SampleKey | null>(null);
   const [touched, setTouched] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [jobId, setJobId] = useState<string | null>(null);
@@ -69,8 +79,9 @@ export function NewJob() {
     file: touched && !file ? "Choose a PDF or use the sample set." : null,
   };
 
-  async function loadSample() {
-    setLoadingSample(true);
+  async function loadSample(key: SampleKey) {
+    const SAMPLE = SAMPLES[key];
+    setLoadingSample(key);
     setFormError(null);
     try {
       const f = await sampleFile(SAMPLE.url, SAMPLE.fileName);
@@ -82,7 +93,7 @@ export function NewJob() {
     } catch (e) {
       setFormError(errorMessage(e));
     } finally {
-      setLoadingSample(false);
+      setLoadingSample(null);
     }
   }
 
@@ -254,7 +265,7 @@ export function NewJob() {
                 setFile(f);
                 setSamplePath(null);
               }}
-              disabled={loadingSample}
+              disabled={loadingSample !== null}
             />
             {errors.file ? (
               <p className="-mt-2 text-[12px] text-bad" role="alert">
@@ -268,18 +279,30 @@ export function NewJob() {
                   <div className="min-w-0">
                     <p className="text-[13px] font-medium text-ink">No plan set at hand?</p>
                     <p className="mt-0.5 text-[13px] text-muted">
-                      Six sheets from a real public bid: GI001–GI003, AD101, AE101, AE501. Three addenda follow on the job page.
+                      Ten sheets from a real public bid: floor plans, ceiling plan, door schedule and finish plans of a college
+                      health science center renovation. Two real addenda follow on the job page.
                     </p>
-                    <Button className="mt-3" size="sm" onClick={loadSample} loading={loadingSample}>
-                      Use the sample set: Maine BGS 3843 wellness center renovation
+                    <Button className="mt-3" size="sm" onClick={() => void loadSample("3809")} loading={loadingSample === "3809"} disabled={loadingSample !== null}>
+                      Use the sample set: Maine BGS 3809 health science center
                     </Button>
+                    <p className="mt-3 text-[12px] text-muted">
+                      Or a smaller one: six sheets of the Maine BGS 3843 wellness center renovation, with three addenda.{" "}
+                      <button
+                        type="button"
+                        className="font-medium text-ink underline underline-offset-2 disabled:opacity-50"
+                        onClick={() => void loadSample("3843")}
+                        disabled={loadingSample !== null}
+                      >
+                        {loadingSample === "3843" ? "Loading..." : "Use Maine BGS 3843"}
+                      </button>
+                    </p>
                   </div>
                 </div>
               </div>
             ) : null}
             <div className="mt-auto space-y-3">
               {formError ? <Notice tone="bad">{formError}</Notice> : null}
-              <Button type="submit" variant="primary" size="lg" className="w-full" disabled={loadingSample}>
+              <Button type="submit" variant="primary" size="lg" className="w-full" disabled={loadingSample !== null}>
                 Read the drawings
               </Button>
               <p className="text-center text-[12px] text-muted">Reading the set is free. Takeoff starts only when you submit.</p>

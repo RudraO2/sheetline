@@ -8,6 +8,7 @@ import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
+import { PNG } from "pngjs";
 import type { SheetIndexEntry, TakeoffSuggestion } from "@/lib/types";
 
 export const CLAUDE_VISION_MODEL = "claude-sonnet-5-5";
@@ -149,8 +150,19 @@ const AUTO_SYSTEM = `You are the first estimator on a drywall and paint takeoff 
 one construction drawing sheet. An estimator in India proofreads every line you produce against the drawing before the
 customer sees it or is billed, so be complete and honest about how you got each number.
 
-You get the sheet as an image and facts already read from the sheet's PDF text layer (door schedule rows, door tags,
-room names, wall type legend, notes, ceiling heights).
+You get the sheet as an image (and, for large sheets, its four quarters at full resolution so small tags and dimensions
+are legible) and facts already read from the sheet's PDF text layer (door schedule rows, door tags, room names, wall
+type legend, notes, ceiling heights).
+
+How to read a floor plan:
+- Partition type tags (small boxed or hexagon tags such as "S3A", "SF6A", "A", "1") sit on or next to wall runs. Read
+  them in the full-resolution quarters and group wall runs by tag.
+- New walls are usually drawn solid or hatched; existing walls lighter, grey or marked (E). Notes such as "new
+  partition applied to face of existing partition" or "new stair enclosure partition" are new board work: take them off.
+- Measure each wall run with the dimension strings and grid spacing printed on the plan (for example 24'-0" bays), or
+  the drawing scale. Add up the runs per type and show the sum in basis.
+- Count door swings and door tags in the new work area, one door and one frame each. Count rooms by their name and
+  number tags.
 
 Produce:
 1. partitions: one entry per wall (partition) type that gets gypsum board on this sheet. length_lf is the total linear
@@ -179,6 +191,36 @@ Rules:
 - Plain English, no filler. At most 12 partitions and 25 items. notes_for_reviewer: at most 5 short notes on what to
   double-check.`;
 
+/**
+ * Cuts the sheet render into four overlapping quarters at full resolution. The API scales a whole 2400 px sheet down
+ * to about 1568 px, which makes wall type tags and dimensions on a 42 x 30 in sheet too small to read; each quarter
+ * (about 1300 x 930 px) is sent at its own resolution. Returns [] when the image cannot be decoded.
+ */
+export function sheetQuarters(pngBase64: string): string[] {
+  try {
+    const src = PNG.sync.read(Buffer.from(pngBase64, "base64"));
+    const { width: W, height: H } = src;
+    if (W < 1600) return [];
+    const ox = Math.round(W * 0.04);
+    const oy = Math.round(H * 0.04);
+    const hw = Math.ceil(W / 2);
+    const hh = Math.ceil(H / 2);
+    const boxes = [
+      [0, 0],
+      [hw - ox, 0],
+      [0, hh - oy],
+      [hw - ox, hh - oy],
+    ].map(([x, y]) => ({ x, y, w: Math.min(W - x, hw + ox), h: Math.min(H - y, hh + oy) }));
+    return boxes.map((b) => {
+      const out = new PNG({ width: b.w, height: b.h });
+      PNG.bitblt(src, out, b.x, b.y, b.w, b.h, 0, 0);
+      return PNG.sync.write(out, { colorType: 2 }).toString("base64");
+    });
+  } catch {
+    return [];
+  }
+}
+
 let autoClient: Anthropic | null = null;
 function anthropicAuto(): Anthropic {
   if (!process.env.ANTHROPIC_API_KEY) throw new Error("ANTHROPIC_API_KEY is not set");
@@ -200,17 +242,24 @@ export async function claudeAutoTakeoff(input: {
   const facts = input.textFacts.length
     ? input.textFacts.map((s) => `- ${s.item}: ${s.qty ?? "to measure"} ${s.unit} (${s.basis})`).join("\n")
     : "- no countable facts found in the text layer";
+  const quarters = sheetQuarters(input.pngBase64);
+  const quarterNames = ["top-left", "top-right", "bottom-left", "bottom-right"];
   const response = await anthropicAuto().messages.parse({
     model: CLAUDE_VISION_MODEL,
-    max_tokens: 24000,
+    max_tokens: 32000,
     thinking: { type: "adaptive" },
-    output_config: { effort: "medium", format: zodOutputFormat(AutoSchema) },
+    output_config: { effort: "high", format: zodOutputFormat(AutoSchema) },
     system: AUTO_SYSTEM,
     messages: [
       {
         role: "user",
         content: [
+          { type: "text", text: quarters.length ? "Image 1: the whole sheet, scaled down." : "The sheet:" },
           { type: "image", source: { type: "base64", media_type: "image/png", data: input.pngBase64 } },
+          ...quarters.flatMap((q, i) => [
+            { type: "text" as const, text: `Image ${i + 2}: the ${quarterNames[i]} quarter of the same sheet at full resolution (quarters overlap by a few percent; do not count anything twice).` },
+            { type: "image" as const, source: { type: "base64" as const, media_type: "image/png" as const, data: q } },
+          ]),
           {
             type: "text",
             text: `Sheet ${input.sheet.sheetNumber ?? "(no number)"}: ${input.sheet.title ?? "(no title)"}. Discipline: ${input.sheet.discipline}. Scale from the title block: ${input.sheet.scaleText ?? "not found"}.

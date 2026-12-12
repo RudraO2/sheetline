@@ -140,7 +140,7 @@ export function Dashboard() {
               </ButtonLink>
             }
           >
-            Upload a plan set PDF, or use the sample from Maine BGS project 3843. You see the sheet index and the price before anything is
+            Upload a plan set PDF, or use a sample from Maine BGS project 3809 or 3843. You see the sheet index and the price before anything is
             billed.
           </EmptyState>
         ) : (
