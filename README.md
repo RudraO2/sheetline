@@ -15,7 +15,7 @@ Then the architect issues an addendum, often days before bid day. The sub pays a
 ## What Sheetline does
 
 - **Reads the plan set.** The browser reads every sheet's number, title and revision from the title block. Rules and Gemini decide which sheets matter for drywall and paint. Structural, MEP, civil and cover sheets cost $0.
-- **Estimators in India do the takeoff.** The estimator desk has length, area and count tools that use the sheet's own scale, suggestions read from the drawing text (door schedule, wall types, rooms, ceiling notes), and a drywall and paint calculator. A person checks every quantity.
+- **Estimators in India do the takeoff.** The estimator desk has length, area and count tools that use the sheet's own scale and a drywall and paint calculator. Claude Sonnet 5.5 looks at the drawing image and counts doors, rooms, wall types and openings, cross-checked against facts read from the PDF text layer (door schedule, tags, notes). It flags where the two disagree and never invents lengths. A person checks every quantity.
 - **Delivery is the billable moment.** When the estimator delivers a checked sheet, one Stripe meter event is sent. Its identifier is built from job, sheet, revision and meter, so a retry can never bill a sheet twice.
 - **Addenda bill only replaced sheets.** Sheetline reads the addendum letter, quotes the architect's own words ("Sheet AE101 ... DELETE and REPLACE"), diffs old and new drawings pixel by pixel, and outlines what moved. The bill is the replaced, trade-relevant sheets at $3 each. A spec-only addendum is $0.
 - **Late is free.** A sheet delivered after its promised time is credited back automatically.
@@ -66,7 +66,7 @@ Tested on public bid documents from the State of Maine Bureau of General Service
 - Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4, deployed on Vercel (Mumbai region).
 - Supabase Postgres and Storage (server-only access, row level security on, no public policies).
 - Stripe Node SDK, API version `2026-11-18.endive`, sandbox.
-- PDF reading, rendering and diffing run in the browser with pdf.js. Gemini reads title blocks, addendum letters, drawing changes and takeoff hints. Every AI step falls back to deterministic rules, so the product keeps working when the model is slow or out of quota.
+- PDF reading, rendering and diffing run in the browser with pdf.js. Claude Sonnet 5.5 (adaptive thinking, structured output) counts takeoff items on the drawing image; Gemini reads title blocks, addendum letters and drawing changes. Every AI step falls back to deterministic rules, so the product keeps working when the model is slow or out of quota.
 
 Code map: `src/lib/stripe` (billing, sync, webhooks), `src/lib/db` and `src/lib/domain` (jobs, sheets, delivery, bill lines), `src/lib/pdf` and `src/lib/ai` (drawing engine), `src/lib/takeoff` (scales and drywall math), `src/app` (pages and API routes). Details: `docs/SPEC.md`, `docs/stripe.md`, `docs/engine.md`.
 
@@ -79,6 +79,6 @@ npx tsx scripts/stripe-setup.ts   # creates meters, prices and the portal config
 npm run dev
 ```
 
-Env vars: `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `GEMINI_API_KEY`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SESSION_SECRET`, `APP_URL`. Database schema: `supabase/migrations/`.
+Env vars: `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SESSION_SECRET`, `APP_URL`. Database schema: `supabase/migrations/`.
 
 Sample drawings: State of Maine Bureau of General Services public bid documents (https://www.maine.gov/dafs/bgs/node/42).

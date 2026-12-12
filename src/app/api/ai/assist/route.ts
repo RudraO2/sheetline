@@ -8,6 +8,7 @@ import { z } from "zod";
 import { HttpError, notFound, ok, readJson, route } from "@/lib/domain/http";
 import { db } from "@/lib/db/client";
 import { takeoffAssistDetailed } from "@/lib/ai";
+import { claudeVisionAvailable, claudeVisionTakeoff } from "@/lib/ai/claude";
 import type { PageText, SheetIndexEntry, TakeoffSuggestion } from "@/lib/types";
 
 export const maxDuration = 120;
@@ -35,6 +36,7 @@ type SheetRow = {
   scale_text: string | null;
   kind: string;
   page_text: PageText | null;
+  image_path: string | null;
   assist: unknown;
 };
 
@@ -70,7 +72,29 @@ async function compute(row: SheetRow & { page_text: PageText }): Promise<StoredA
     isNarrative: row.kind === "narrative",
   };
   const r = await takeoffAssistDetailed({ page: row.page_text, sheet });
-  const stored: StoredAssist = { suggestions: r.value, source: r.source, model: r.model, error: r.error, at: new Date().toISOString() };
+  let suggestions = r.value;
+  let source = r.source;
+  let model = r.model;
+  let errorText = r.error;
+  // Claude looks at the drawing image itself and counts what the text layer cannot (door swings, rooms, openings).
+  if (claudeVisionAvailable() && row.image_path) {
+    try {
+      const { data: img, error: dlErr } = await db().storage.from("renders").download(row.image_path);
+      if (dlErr || !img) throw new Error(dlErr?.message ?? "render not found");
+      const buf = Buffer.from(await img.arrayBuffer());
+      if (buf.length > 3_700_000) throw new Error("sheet image is too large to send");
+      const v = await claudeVisionTakeoff({ pngBase64: buf.toString("base64"), sheet, textFacts: r.value });
+      suggestions = [...v.suggestions, ...r.value];
+      source = "ai";
+      model = r.source === "ai" && r.model ? `${v.model} + ${r.model}` : v.model;
+      if (v.notes.length) suggestions.push({ item: "Notes for the estimator", unit: "EA", qty: null, basis: v.notes.join(" "), confidence: "medium" });
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      console.warn("[engine] Claude vision takeoff failed:", msg);
+      errorText = errorText ? `${errorText}; vision: ${msg}` : `vision: ${msg}`;
+    }
+  }
+  const stored: StoredAssist = { suggestions, source, model, error: errorText, at: new Date().toISOString() };
   const { error } = await db().from("sheets").update({ assist: stored }).eq("id", row.id);
   if (error) console.warn("[engine] could not cache takeoff suggestions:", error.message);
   return stored;
@@ -80,7 +104,7 @@ export const POST = route(async (req) => {
   const { sheetId, refresh } = await readJson(req, bodySchema, 10_000);
   const { data, error } = await db()
     .from("sheets")
-    .select("id, page_index, sheet_number, title, revision, revision_date, discipline, trade_relevant, relevance_reason, scale_text, kind, page_text, assist")
+    .select("id, page_index, sheet_number, title, revision, revision_date, discipline, trade_relevant, relevance_reason, scale_text, kind, page_text, image_path, assist")
     .eq("id", sheetId)
     .maybeSingle();
   if (error) throw new Error(`sheet read failed: ${error.message}`);

@@ -10,7 +10,7 @@ Their pain is the addendum. Drawings change late, often in the last days before 
 
 ## What we built
 1. **Upload a plan set.** The browser reads each sheet's number, title and revision from the title block. Rules plus Gemini mark which sheets matter for drywall and paint; the rest cost $0. The customer sees an exact estimate before anything is charged.
-2. **Our estimating desk does the takeoff.** Length, area and count tools use the drawing's own scale; suggestions come from the sheet text (door schedule, wall types, rooms, ceiling notes). A person checks every quantity. **Delivering a checked sheet is the billable moment**: one Stripe meter event, with an idempotency key from job, sheet, revision and meter.
+2. **Our estimating desk does the takeoff.** Length, area and count tools use the drawing's own scale; Claude Sonnet 5.5 looks at the drawing and counts doors, rooms, wall types and openings, cross-checked with the sheet's text (door schedule, tags, notes), and says where they disagree. A person checks every quantity. **Delivering a checked sheet is the billable moment**: one Stripe meter event, with an idempotency key from job, sheet, revision and meter.
 3. **Addenda bill only what the architect replaced.** We read the addendum letter, quote the architect's words next to each billed line, diff old and new drawings and outline what moved. Re-takeoff is $3 per replaced, relevant sheet. Spec-only addenda are $0. A late sheet is credited back automatically.
 
 Tested on real public bid documents (State of Maine BGS project 3843): sheet index 11/11 correct, all three addenda read correctly (2 sheets, 3 sheets, specs only), architect quotes 5/5 word for word.
