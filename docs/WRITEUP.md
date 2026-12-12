@@ -4,7 +4,7 @@
 Live: https://sheetline-app.vercel.app · Code: https://github.com/RudraO2/sheetline · Track: Usage-Based
 
 ## Who pays and why
-Drywall and paint subcontractors in the US, the firms that bid 10 to 20 jobs a month and buy quantity takeoffs from outside estimators, many of them in India. They lose most bids (estimators put the usual hit rate at 1 in 5 to 1 in 10), and every bid needs a takeoff.
+Drywall and paint subcontractors, the firms that bid 10 to 20 jobs a month and buy quantity takeoffs from outside estimators, many of them in India. They lose most bids (estimators put the usual hit rate at 1 in 5 to 1 in 10), and every bid needs a takeoff.
 
 Their pain is the addendum. Drawings change late, often in the last days before bid day, and today a re-check is priced per addendum or per project. A sub pays again for a whole set when the architect replaced two sheets, pays for spec-only addenda that changed no drawing, and pays for a takeoff that arrived after the bid closed.
 

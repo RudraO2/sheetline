@@ -304,7 +304,7 @@ export default function Landing() {
             <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-2">
               <div className="rounded-xl border border-line bg-surface p-6">
                 <p className="text-[13px] font-medium text-muted">The customer</p>
-                <h3 className="mt-1 text-[18px] font-semibold text-ink">Drywall and paint subcontractors in the US</h3>
+                <h3 className="mt-1 text-[18px] font-semibold text-ink">Drywall and paint subcontractors</h3>
                 <p className="mt-2 text-[14px] leading-relaxed text-ink-2">
                   Owners and estimators at firms that bid 10 to 20 jobs a month and buy takeoffs from outside estimators. You upload plan
                   sets and addenda and get quantities back per sheet: linear feet of wall by partition type, square feet of board, door

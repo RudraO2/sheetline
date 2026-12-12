@@ -10,7 +10,7 @@ Built for the Stripe x The Product Folks "Make it Count" buildathon, Usage-Based
 
 ## The problem
 
-Drywall and paint subcontractors in the US bid on many jobs and win few. Every bid needs a quantity takeoff: linear feet of wall by partition type, square feet of board, door counts, gallons of paint. Many subs buy takeoffs from outside estimators, including teams in India, and pay per project.
+Drywall and paint subcontractors bid on many jobs and win few. Every bid needs a quantity takeoff: linear feet of wall by partition type, square feet of board, door counts, gallons of paint. Many subs buy takeoffs from outside estimators, including teams in India, and pay per project.
 
 Then the architect issues an addendum, often days before bid day. The sub pays again to re-check the whole set, even when only two or three sheets were replaced. Spec-only addenda still get billed. A takeoff that arrives after the bid deadline is worthless, and the sub pays for it anyway.
 

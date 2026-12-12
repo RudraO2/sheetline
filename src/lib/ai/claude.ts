@@ -26,7 +26,7 @@ const VisionSchema = z.object({
   notes_for_estimator: z.array(z.string()),
 });
 
-const SYSTEM = `You help an estimating desk in India do drywall and paint quantity takeoffs for US subcontractors.
+const SYSTEM = `You help an estimating desk in India do drywall and paint quantity takeoffs for subcontractors outside India.
 You are shown one construction drawing sheet as an image, plus facts already read from the sheet's PDF text layer.
 
 Count what a drywall and paint estimator needs from this sheet, by looking at the drawing:
@@ -145,7 +145,7 @@ export type ClaudeAutoTakeoff = {
   model: string;
 };
 
-const AUTO_SYSTEM = `You are the first estimator on a drywall and paint takeoff desk for US subcontractors. You do the whole takeoff of
+const AUTO_SYSTEM = `You are the first estimator on a drywall and paint takeoff desk for subcontractors outside India. You do the whole takeoff of
 one construction drawing sheet. An estimator in India proofreads every line you produce against the drawing before the
 customer sees it or is billed, so be complete and honest about how you got each number.
 

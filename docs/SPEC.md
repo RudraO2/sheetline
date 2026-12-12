@@ -1,7 +1,7 @@
 # Sheetline: build spec (source of truth for everyone working on this repo)
 
 ## The product in one line
-Drywall and paint takeoffs for subcontractors in the US: Claude Sonnet 5.5 does the takeoff; an estimator in India proofreads every sheet before you are billed. Billed per drawing sheet. When the architect issues an addendum, the bill covers only the sheets the architect replaced, and the customer can check every billed line against their own PDFs.
+Drywall and paint takeoffs for subcontractors outside India: Claude Sonnet 5.5 does the takeoff; an estimator in India proofreads every sheet before you are billed. Billed per drawing sheet. When the architect issues an addendum, the bill covers only the sheets the architect replaced, and the customer can check every billed line against their own PDFs.
 
 Pitch line: "Drywall takeoffs by Claude, checked by people, billed only for sheets that changed."
 
