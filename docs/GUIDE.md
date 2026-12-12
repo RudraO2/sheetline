@@ -33,7 +33,10 @@ Read this once fully, then use it as a cheat sheet. Part 1 is the product, Part 
 
 **Competitor:** Beam AI (Attentive.ai, IIT Delhi founders, Noida) already sells takeoffs per sheet to 1,300+ contractors. That proves people pay per sheet. Our difference is the billing contract: the addendum bill equals the architect's own replaced-sheet list, spec-only addenda are $0, late sheets are free, and credit terms grow with trust.
 
-**Demo data:** real public bid documents from the State of Maine Bureau of General Services (projects 3843 and 3809). On 3843 our reader got all 11 sheets right and quoted all 5 replaced sheets word for word.
+**Demo data:** real public bid documents from the State of Maine Bureau of General Services.
+- **Main sample: project 3809** (college health science center renovation, new simulation-lab suite). 8 sheets, all relevant: $48. Claude takes off all 8 in about 45 seconds, e.g. ground floor plan A1.0: 22 lines, about 347 LF of wall, 11 doors, 11 rooms, plus boards, studs, track and paint. **Addendum 3** = specs only, bid date moved: $0. **Addendum 4** reissues 4 sheets: 4 x $3 = $12. Base + Addendum 4 = $60 = exactly the free trial.
+- Second sample: project 3843 (wellness center), used on the landing page example. Our reader got all 11 sheets right and quoted all 5 replaced sheets word for word.
+- Wall height is usually not on the plan, so Claude assumes 10 ft (reviewer can change it). Ceiling and finish plans repeat walls from floor plans; the reviewer removes duplicates.
 
 ---
 
