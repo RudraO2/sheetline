@@ -4,16 +4,14 @@
 // left switches per step. All numbers come from story-data.ts (the delivered takeoff of A1.0 on the live site).
 import dynamic from "next/dynamic";
 import Image from "next/image";
-import { memo, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ArrowDown, ArrowRight, Check, Pencil } from "lucide-react";
 import { cn } from "@/lib/client/cn";
 import { COUNTS, EDIT, METER_EVENT, SHEET, TOTAL_LF, WALLS } from "./story-data";
+import { clamp, seg, storyOverlaysAt } from "./story-overlays";
 
 const PlanScene = memo(dynamic(() => import("./plan-scene"), { ssr: false }));
 
-const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));
-const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
-const seg = (p: number, a: number, b: number) => easeInOut(clamp((p - a) / (b - a)));
 const fmt = (n: number, d = 0) => n.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
 
 type StepId = "intro" | "read" | "takeoff" | "review" | "bill" | "addendum";
@@ -56,15 +54,44 @@ function useViewport() {
 
 export function SheetStory({ actions }: { actions: ReactNode }) {
   const outer = useRef<HTMLElement>(null);
+  const copy = useRef<HTMLDivElement>(null);
+  const chips = useRef<HTMLDivElement>(null);
+  const stamp = useRef<HTMLDivElement>(null);
+  const bill = useRef<HTMLDivElement>(null);
+  const addendum = useRef<HTMLDivElement>(null);
   const progress = useRef(0);
   const pointer = useRef({ x: 0, y: 0 });
   const listeners = useRef(new Set<() => void>());
   const [p, setP] = useState(0);
   const [ready, setReady] = useState(false);
+  const [copyRight, setCopyRight] = useState<number>();
+  const [overlaySpace, setOverlaySpace] = useState({ chips: 0, stamp: 0, bill: 0, addendum: 0 });
   const vp = useViewport();
   const desktop = vp.w >= 1024;
   const portrait = vp.w < vp.h;
   const step = stepAt(p);
+
+  useLayoutEffect(() => {
+    const column = copy.current!;
+    const stage = column.parentElement!;
+    const chipSlot = chips.current!;
+    const stampSlot = stamp.current!;
+    const billSlot = bill.current!;
+    const addendumSlot = addendum.current!;
+    const measure = () => {
+      setCopyRight(column.getBoundingClientRect().right - stage.getBoundingClientRect().left);
+      setOverlaySpace({
+        chips: chipSlot.offsetHeight,
+        stamp: stampSlot.offsetHeight,
+        bill: billSlot.offsetHeight,
+        addendum: addendumSlot.offsetHeight,
+      });
+    };
+    const observer = new ResizeObserver(measure);
+    [column, chipSlot, stampSlot, billSlot, addendumSlot].forEach((el) => observer.observe(el));
+    measure();
+    return () => observer.disconnect();
+  }, []);
 
   const subscribe = useCallback((fn: () => void) => {
     listeners.current.add(fn);
@@ -115,9 +142,7 @@ export function SheetStory({ actions }: { actions: ReactNode }) {
 
   const reviewT = seg(p, 0.52, 0.57);
   const approved = p >= 0.605;
-  const stampT = seg(p, 0.6, 0.625) * (1 - seg(p, 0.66, 0.7));
-  const billCardT = seg(p, 0.71, 0.76) * (1 - seg(p, 0.8, 0.84));
-  const addT = seg(p, 0.9, 0.95);
+  const overlays = storyOverlaysAt(p);
 
   return (
     <section
@@ -126,7 +151,10 @@ export function SheetStory({ actions }: { actions: ReactNode }) {
       className="relative h-[720vh] bg-[#0f1218] text-white"
       onPointerMove={onPointer}
     >
-      <div className="sticky top-0 h-dvh overflow-hidden">
+      <div
+        className="sticky top-0 h-dvh overflow-hidden [--story-copy-right:min(540px,40vw)]"
+        style={copyRight === undefined ? undefined : ({ "--story-copy-right": `${copyRight}px` } as CSSProperties)}
+      >
         {/* backdrop */}
         <div
           className="absolute inset-0"
@@ -134,24 +162,30 @@ export function SheetStory({ actions }: { actions: ReactNode }) {
         />
 
         {/* 3D stage */}
-        <div className={cn("absolute inset-x-0 top-0", desktop ? "bottom-0" : "h-[56%] pt-14")}>
+        <div className="absolute inset-x-0 top-14 bottom-[44%] isolate overflow-hidden [container-type:size] lg:bottom-0 lg:left-[var(--story-copy-right)]">
           {/* poster until WebGL draws its first frame, and the fallback without WebGL */}
           <div
             className={cn(
               "absolute inset-0 flex items-center justify-center transition-opacity duration-700",
               ready && vp.webgl ? "opacity-0" : "opacity-100",
             )}
-            style={{ perspective: "1400px", paddingLeft: desktop ? "34%" : 0 }}
+            style={{ perspective: "1400px" }}
           >
             <div
-              className="relative w-[78%] max-w-[900px] bg-[#f2eee6] shadow-[0_40px_80px_-20px_rgb(0_0_0/0.6)]"
+              className="relative w-[min(82cqw,120cqh,900px)] bg-[#f2eee6] shadow-[0_40px_80px_-20px_rgb(0_0_0/0.6)]"
               style={{ aspectRatio: "2400 / 1714", transform: vp.webgl ? "rotateX(52deg) rotateZ(-6deg) scale(0.92)" : "rotateX(28deg) rotateZ(-4deg)" }}
             >
               <Image src="/landing/tex/a10-2048.jpg" alt="" fill sizes="900px" className="object-contain" preload fetchPriority="high" />
             </div>
           </div>
           {vp.webgl ? (
-            <div className={cn("absolute inset-0 transition-opacity duration-700", ready ? "opacity-100" : "opacity-0", !desktop && "top-14")}>
+            <div
+              className={cn("absolute inset-0 transition-opacity duration-700", ready ? "opacity-100" : "opacity-0")}
+              style={{
+                maskImage: "linear-gradient(90deg, transparent, #000 4%, #000 96%, transparent), linear-gradient(transparent, #000 4%, #000 96%, transparent)",
+                maskComposite: "intersect",
+              }}
+            >
               <PlanScene
                 progress={progress}
                 pointer={pointer}
@@ -159,7 +193,7 @@ export function SheetStory({ actions }: { actions: ReactNode }) {
                 portrait={portrait}
                 small={!desktop}
                 snap={vp.reduced}
-                shiftX={desktop ? 0.2 : 0}
+                overlaySpace={overlaySpace}
                 onReady={() => setReady(true)}
                 className="!absolute inset-0"
               />
@@ -167,36 +201,43 @@ export function SheetStory({ actions }: { actions: ReactNode }) {
           ) : null}
 
           {/* overlays tied to steps */}
-          <div className={cn("pointer-events-none absolute inset-0", desktop ? "left-[36%]" : "top-14")}>
-            <Chip show={seg(p, 0.16, 0.2) * (1 - seg(p, 0.29, 0.32))}>
-              <span className="font-mono text-white">{SHEET.number}</span> read from the title block, not typed in
-            </Chip>
-            <Chip show={seg(p, 0.33, 0.36) * (1 - seg(p, 0.49, 0.51))}>
-              <span className="size-2 animate-pulse rounded-full bg-[#5b7cff]" />
-              Claude Sonnet 5.5 working · {SHEET.lines} lines · scale {SHEET.scale}
-            </Chip>
-            <Chip show={seg(p, 0.52, 0.55) * (1 - seg(p, 0.6, 0.61))} tone="amber">
-              <Pencil className="size-3" aria-hidden /> Reviewer changed one line: {EDIT.claude} to {EDIT.reviewer} {EDIT.unit}
-            </Chip>
+          <div className="pointer-events-none absolute inset-0">
+            <div ref={chips} className="absolute inset-x-0 bottom-0 grid justify-items-center px-3 pb-[clamp(8px,2dvh,24px)]">
+              <Chip show={overlays.readChip}>
+                <span className="font-mono text-white">{SHEET.number}</span> read from the title block, not typed in
+              </Chip>
+              <Chip show={overlays.takeoffChip}>
+                <span className="size-2 shrink-0 animate-pulse rounded-full bg-[#5b7cff]" />
+                Claude Sonnet 5.5 working · {SHEET.lines} lines · scale {SHEET.scale}
+              </Chip>
+              <Chip show={overlays.reviewChip} tone="amber">
+                <Pencil className="size-3 shrink-0" aria-hidden /> Reviewer changed one line: {EDIT.claude} to {EDIT.reviewer} {EDIT.unit}
+              </Chip>
+            </div>
 
-            <div
-              className="absolute top-[16%] right-[7%] rounded-xl border-[3px] border-[#3ecf8e] bg-[#0f1218]/80 px-4 py-2 text-[#3ecf8e] sm:top-[14%]"
-              style={{ opacity: stampT, transform: `rotate(-7deg) scale(${1.4 - 0.4 * stampT})` }}
-            >
-              <p className="text-[18px] leading-none font-bold tracking-[0.1em] sm:text-[22px]">DELIVERED</p>
-              <p className="mt-1 text-[10px] font-medium sm:text-[11px]">Approved by our estimating desk</p>
+            <div ref={stamp} className="absolute inset-x-0 top-0 flex justify-center px-3 pt-[clamp(26px,4dvh,44px)] pb-3">
+              <div
+                className="rounded-xl border-[3px] border-[#3ecf8e] bg-[#0f1218]/80 px-4 py-2 text-[#3ecf8e]"
+                style={{ opacity: overlays.stamp, transform: `rotate(-7deg) scale(${1.4 - 0.4 * overlays.stamp})` }}
+              >
+                <p className="text-[18px] leading-none font-bold tracking-[0.1em] sm:text-[22px]">DELIVERED</p>
+                <p className="mt-1 text-[10px] font-medium sm:text-[11px]">Approved by our estimating desk</p>
+              </div>
             </div>
 
             <div
-              className="absolute inset-x-0 bottom-[8%] flex justify-center px-3"
-              style={{ opacity: billCardT, transform: `translateY(${(1 - billCardT) * 24}px)` }}
+              ref={bill}
+              className="absolute inset-x-0 bottom-0 flex justify-center px-3 pb-[clamp(8px,3dvh,32px)]"
             >
-              <div className="w-full max-w-[470px] overflow-hidden rounded-2xl border border-white/12 bg-[#151922]/95 shadow-[0_30px_60px_-20px_rgb(0_0_0/0.7)]">
+              <div
+                className="w-full max-w-[470px] overflow-hidden rounded-2xl border border-white/12 bg-[#151922]/95 shadow-[0_30px_60px_-20px_rgb(0_0_0/0.7)]"
+                style={{ opacity: overlays.bill, transform: `translateY(${(1 - overlays.bill) * 24}px)` }}
+              >
                 <div className="flex items-center justify-between border-b border-white/10 px-4 py-2.5">
                   <span className="text-[12px] font-medium text-white/60">Stripe meter event</span>
                   <span className="rounded-full bg-[#3ecf8e]/15 px-2 py-0.5 text-[11px] font-medium text-[#3ecf8e]">sent once</span>
                 </div>
-                <pre className="overflow-hidden px-4 py-3 font-mono text-[10.5px] leading-[1.7] text-white/80 sm:text-[12.5px]">
+                <pre className="px-4 py-3 font-mono text-[10.5px] leading-[1.7] whitespace-pre-wrap [overflow-wrap:anywhere] text-white/80 sm:text-[12.5px]">
                   {"{\n  "}
                   <span className="text-white/45">event_name</span>: <span className="text-[#8ea4ff]">&quot;{METER_EVENT.event_name}&quot;</span>
                   {",\n  "}
@@ -215,37 +256,33 @@ export function SheetStory({ actions }: { actions: ReactNode }) {
               </div>
             </div>
 
-            <div className="absolute inset-x-0 top-[13%] flex justify-center px-4 lg:top-[11%]" style={{ opacity: addT, transform: `translateY(${(1 - addT) * -8}px)` }}>
-              <div className="flex items-center gap-3 rounded-full border border-white/12 bg-[#151922]/90 py-1.5 pr-2 pl-4 text-[12px] sm:text-[13px]">
+            <div ref={addendum} className="absolute inset-x-0 top-0 flex justify-center px-3 pt-[clamp(12px,3dvh,32px)]">
+              <div
+                className="flex items-center gap-3 rounded-full border border-white/12 bg-[#151922]/90 py-1.5 pr-2 pl-4 text-[12px] sm:text-[13px]"
+                style={{ opacity: overlays.addendum, transform: `translateY(${(1 - overlays.addendum) * -8}px)` }}
+              >
                 <span className="text-white/70">Addendum 4 · Maine BGS 3809</span>
-                <span className="rounded-full bg-[#5b7cff] px-2.5 py-0.5 font-mono font-semibold text-white">4 × $3 = $12.00</span>
+                <span className="rounded-full bg-[#5b7cff] px-2.5 py-0.5 font-mono font-semibold whitespace-nowrap text-white">4 × $3 = $12.00</span>
               </div>
             </div>
           </div>
         </div>
 
-        {/* scrim so the copy stays readable when the sheet passes behind it */}
-        {desktop ? (
-          <div
-            className="pointer-events-none absolute inset-y-0 left-0 w-[44%]"
-            style={{ background: "linear-gradient(90deg, rgb(15 18 24 / 0.94) 0%, rgb(15 18 24 / 0.8) 60%, rgb(15 18 24 / 0) 100%)" }}
-          />
-        ) : null}
+        <div
+          className="pointer-events-none absolute inset-y-0 left-0 hidden w-[var(--story-copy-right)] lg:block"
+          style={{ background: "linear-gradient(90deg, rgb(15 18 24 / 0.94) 0%, rgb(15 18 24 / 0.8) 60%, rgb(15 18 24 / 0) 100%)" }}
+        />
 
         {/* Copy */}
         <div
-          className={cn(
-            "absolute z-10",
-            desktop
-              ? "inset-y-0 left-0 flex w-[min(540px,40vw)] flex-col justify-center pt-14 pr-4 pl-8 xl:pl-12"
-              : "inset-x-0 bottom-0 h-[44%] border-t border-white/10 bg-[#0f1218]/95 px-4 pt-3 pb-4",
-          )}
+          ref={copy}
+          className="absolute inset-x-0 bottom-0 z-10 h-[44%] border-t border-white/10 bg-[#0f1218]/95 px-4 pt-3 pb-4 lg:inset-y-0 lg:right-auto lg:flex lg:h-auto lg:w-[min(540px,40vw)] lg:flex-col lg:justify-center lg:border-0 lg:bg-transparent lg:pt-[68px] lg:pr-4 lg:pb-0 lg:pl-8 xl:pl-12"
         >
           <Rail step={step} p={p} onPick={scrollToStep} />
-          <div className="relative mt-4 h-full lg:mt-8 lg:h-[560px] lg:flex-none">
+          <div className="relative mt-4 h-full lg:mt-[clamp(12px,3.5dvh,32px)] lg:h-[560px]">
             <Panel on={step === "intro"}>
               <p className="text-[12px] font-medium text-[#8ea4ff] lg:text-[14px]">For drywall and paint subcontractors outside India</p>
-              <h1 className="mt-2 text-[27px] leading-[1.05] font-semibold tracking-[-0.03em] sm:text-[38px] lg:mt-3 lg:text-[50px]">
+              <h1 className="mt-2 text-[27px] leading-[1.05] font-semibold tracking-[-0.03em] sm:text-[38px] lg:mt-3 lg:text-[clamp(36px,7dvh,50px)]">
                 Drywall takeoffs, billed only for sheets that changed.
               </h1>
               <p className="mt-3 max-w-[34rem] text-[14px] leading-relaxed text-white/65 lg:mt-5 lg:text-[17px]">
@@ -256,7 +293,7 @@ export function SheetStory({ actions }: { actions: ReactNode }) {
               <button
                 type="button"
                 onClick={() => scrollToStep("read")}
-                className="mt-6 hidden items-center gap-2.5 text-[13px] font-medium text-white/55 transition-colors hover:text-white lg:inline-flex"
+                className="mt-[clamp(12px,3dvh,24px)] hidden items-center gap-2.5 text-[13px] font-medium text-white/55 transition-colors hover:text-white lg:inline-flex"
               >
                 <span className="grid size-7 place-items-center rounded-full border border-white/20">
                   <ArrowDown className="size-3.5 animate-[nudge_1.8s_ease-in-out_infinite]" aria-hidden />
@@ -385,7 +422,7 @@ export function SheetStory({ actions }: { actions: ReactNode }) {
                   </Row>
                 ))}
               </Card>
-              <div className="mt-4 flex flex-wrap gap-2 lg:mt-6">{actions}</div>
+              <div className="mt-4 flex flex-wrap gap-2 lg:mt-[clamp(12px,2.5dvh,24px)]">{actions}</div>
             </Panel>
           </div>
         </div>
@@ -398,10 +435,10 @@ export function SheetStory({ actions }: { actions: ReactNode }) {
 function Chip({ show, children, tone = "blue" }: { show: number; children: ReactNode; tone?: "blue" | "amber" }) {
   return (
     <div
-      className="absolute bottom-[5%] left-1/2 flex max-w-[92%] items-center gap-2 rounded-full border bg-[#151922]/90 px-3.5 py-1.5 text-[11px] whitespace-nowrap text-white/80 sm:text-[12px]"
+      className="col-start-1 row-start-1 flex w-fit items-center gap-2 self-end rounded-full border bg-[#151922]/90 px-3.5 py-1.5 text-[11px] text-white/80 sm:text-[12px]"
       style={{
         opacity: show,
-        transform: `translate(-50%, ${(1 - show) * 10}px)`,
+        transform: `translateY(${(1 - show) * 10}px)`,
         borderColor: tone === "amber" ? "rgb(242 184 75 / 0.4)" : "rgb(255 255 255 / 0.12)",
       }}
     >
@@ -461,8 +498,8 @@ function StepHead({ n, title, children }: { n: string; title: string; children: 
   return (
     <div>
       <p className="font-mono text-[12px] text-[#8ea4ff]">{n}</p>
-      <h2 className="mt-1 text-[22px] leading-[1.1] font-semibold tracking-[-0.025em] sm:text-[28px] lg:mt-1.5 lg:text-[38px]">{title}</h2>
-      <p className="mt-2 max-w-[34rem] text-[13.5px] leading-relaxed text-white/65 lg:mt-4 lg:text-[16px]">{children}</p>
+      <h2 className="mt-1 text-[22px] leading-[1.1] font-semibold tracking-[-0.025em] sm:text-[28px] lg:mt-1.5 lg:text-[clamp(30px,5.25dvh,38px)]">{title}</h2>
+      <p className="mt-2 max-w-[34rem] text-[13.5px] leading-relaxed text-white/65 lg:mt-[clamp(8px,1.75dvh,16px)] lg:text-[16px]">{children}</p>
     </div>
   );
 }
@@ -477,7 +514,7 @@ function MobileStat({ children }: { children: ReactNode }) {
 
 function Card({ children }: { children: ReactNode }) {
   return (
-    <div className="mt-4 hidden overflow-hidden rounded-2xl border border-white/10 bg-white/[0.035] sm:block lg:mt-7">{children}</div>
+    <div className="mt-4 hidden overflow-hidden rounded-2xl border border-white/10 bg-white/[0.035] sm:block lg:mt-[clamp(12px,3dvh,28px)]">{children}</div>
   );
 }
 
