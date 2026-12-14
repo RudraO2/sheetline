@@ -7,14 +7,14 @@ type Variant = "primary" | "secondary" | "ghost" | "danger" | "quiet";
 type Size = "xs" | "sm" | "md" | "lg";
 
 const base =
-  "inline-flex items-center justify-center gap-1.5 rounded-lg font-medium whitespace-nowrap select-none transition-colors disabled:cursor-not-allowed disabled:opacity-55 aria-disabled:pointer-events-none aria-disabled:opacity-55";
+  "inline-flex items-center justify-center gap-1.5 rounded-lg font-medium whitespace-nowrap select-none transition-[color,background-color,border-color,box-shadow,transform] duration-150 active:scale-[0.98] disabled:cursor-not-allowed disabled:active:scale-100 disabled:opacity-55 aria-disabled:pointer-events-none aria-disabled:opacity-55";
 
 const variants: Record<Variant, string> = {
-  primary: "bg-accent text-white shadow-[0_1px_0_rgb(16_24_40/0.12)] hover:bg-accent-hover",
-  secondary: "border border-line-strong bg-surface text-ink shadow-[0_1px_0_rgb(16_24_40/0.04)] hover:bg-sunken",
+  primary: "bg-accent text-white shadow-[0_1px_2px_rgb(16_24_40/0.16),inset_0_1px_0_rgb(255_255_255/0.12)] hover:bg-accent-hover",
+  secondary: "border border-line-strong bg-surface text-ink shadow-[0_1px_2px_rgb(16_24_40/0.05)] hover:border-ink/25 hover:bg-sunken/60",
   ghost: "text-ink-2 hover:bg-sunken hover:text-ink",
   danger: "border border-bad-line bg-surface text-bad hover:bg-bad-soft",
-  quiet: "text-accent hover:text-accent-hover hover:underline underline-offset-2 px-0 h-auto",
+  quiet: "text-accent hover:text-accent-hover hover:underline underline-offset-2 px-0 h-auto active:scale-100",
 };
 
 const sizes: Record<Size, string> = {

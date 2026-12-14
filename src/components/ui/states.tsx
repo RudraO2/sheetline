@@ -13,13 +13,13 @@ export function Spinner({ className, label }: { className?: string; label?: stri
 }
 
 export function Skeleton({ className }: { className?: string }) {
-  return <div aria-hidden className={cn("animate-pulse rounded-md bg-sunken", className)} />;
+  return <div aria-hidden className={cn("animate-pulse rounded-md bg-line/70", className)} />;
 }
 
 /** A few grey bars in the shape of a table, for first loads. */
 export function TableSkeleton({ rows = 4, className }: { rows?: number; className?: string }) {
   return (
-    <div className={cn("space-y-2.5 p-5", className)} role="status" aria-label="Loading">
+    <div className={cn("space-y-3 p-6", className)} role="status" aria-label="Loading">
       <Skeleton className="h-4 w-1/3" />
       {Array.from({ length: rows }, (_, i) => (
         <Skeleton key={i} className="h-8 w-full" />
@@ -42,11 +42,13 @@ export function EmptyState({
   className?: string;
 }) {
   return (
-    <div className={cn("flex flex-col items-center px-6 py-10 text-center", className)}>
-      {icon ? <div className="mb-3 text-faint">{icon}</div> : null}
-      <p className="text-[14px] font-medium text-ink">{title}</p>
-      {children ? <div className="mt-1 max-w-md text-[13px] text-muted">{children}</div> : null}
-      {action ? <div className="mt-4 flex flex-wrap justify-center gap-2">{action}</div> : null}
+    <div className={cn("flex flex-col items-center px-6 py-12 text-center", className)}>
+      {icon ? (
+        <div className="mb-4 grid size-11 place-items-center rounded-xl border border-line bg-sunken text-muted [&_svg]:size-5">{icon}</div>
+      ) : null}
+      <p className="text-[15px] font-semibold tracking-tight text-ink">{title}</p>
+      {children ? <div className="mt-1.5 max-w-md text-[13px] leading-relaxed text-muted">{children}</div> : null}
+      {action ? <div className="mt-5 flex flex-wrap justify-center gap-2">{action}</div> : null}
     </div>
   );
 }
@@ -111,7 +113,7 @@ export function Notice({
 }) {
   return (
     <div
-      className={cn("flex gap-3 rounded-lg border px-4 py-3", noticeTones[tone], className)}
+      className={cn("flex gap-3 rounded-xl border px-4 py-3", noticeTones[tone], className)}
       role={tone === "bad" ? "alert" : "status"}
     >
       <div className="mt-0.5 shrink-0">{noticeIcons[tone]}</div>

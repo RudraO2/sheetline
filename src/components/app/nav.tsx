@@ -14,9 +14,14 @@ export const APP_NAV: Item[] = [
   { href: "/app/onboarding", label: "Account setup", icon: Settings2, match: (p) => p.startsWith("/app/onboarding") },
 ];
 
+/**
+ * The customer nav. Drawn on the dark ink sidebar (vertical) and the dark mobile bar (horizontal),
+ * so the colours are light-on-ink.
+ */
 export function NavList({ active, orientation = "vertical" }: { active: string | null; orientation?: "vertical" | "horizontal" }) {
+  const vertical = orientation === "vertical";
   return (
-    <ul className={cn(orientation === "vertical" ? "flex flex-col gap-0.5" : "flex gap-1")}>
+    <ul className={cn(vertical ? "flex flex-col gap-0.5" : "flex gap-1")}>
       {APP_NAV.map((item) => {
         const on = active != null && item.match(active);
         const Icon = item.icon;
@@ -26,12 +31,18 @@ export function NavList({ active, orientation = "vertical" }: { active: string |
               href={item.href}
               aria-current={on ? "page" : undefined}
               className={cn(
-                "flex items-center gap-2.5 rounded-md text-[14px] font-medium whitespace-nowrap transition-colors",
-                orientation === "vertical" ? "h-9 px-2.5" : "h-8 px-2.5",
-                on ? "bg-surface text-ink shadow-[0_1px_2px_rgb(16_24_40/0.08)] ring-1 ring-line" : "text-ink-2 hover:bg-surface/70 hover:text-ink",
+                "group relative flex items-center gap-2.5 rounded-lg text-[14px] font-medium whitespace-nowrap transition-colors duration-150",
+                vertical ? "h-9 px-3" : "h-8 px-3 text-[13px]",
+                on ? "bg-white/[0.09] text-white" : "text-white/60 hover:bg-white/[0.05] hover:text-white",
               )}
             >
-              <Icon className={cn("size-4", on ? "text-accent" : "text-muted")} aria-hidden />
+              {vertical && on ? (
+                <span aria-hidden className="absolute top-2 bottom-2 -left-3 w-[3px] rounded-r-full bg-accent" />
+              ) : null}
+              <Icon
+                className={cn("size-4 transition-colors", on ? "text-[#8ea4ff]" : "text-white/40 group-hover:text-white/70")}
+                aria-hidden
+              />
               {item.label}
             </Link>
           </li>

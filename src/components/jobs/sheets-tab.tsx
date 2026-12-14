@@ -79,9 +79,9 @@ export function TakeoffProgress({ job }: { job: JobDetailView }) {
   const counts = [0, 0, 0];
   for (const s of sheets) counts[stepOf(s)]++;
   return (
-    <Card className="px-5 py-4">
+    <Card className="px-6 py-5">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h3 className="text-[14px] font-semibold text-ink">Takeoff progress</h3>
+        <h3 className="text-[15px] font-semibold tracking-tight text-ink">Takeoff progress</h3>
         <p className="text-[12px] text-muted">
           {counts[0]} with Claude · {counts[1]} in review · {counts[2]} delivered
         </p>
@@ -101,7 +101,7 @@ export function TakeoffProgress({ job }: { job: JobDetailView }) {
                   {s.title ?? "No title"}
                 </div>
               </div>
-              <ol className="flex shrink-0 items-center gap-1" aria-label={`Progress: ${STEPS[step]}`}>
+              <ol className="flex flex-wrap items-center gap-1 sm:shrink-0 sm:flex-nowrap" aria-label={`Progress: ${STEPS[step]}`}>
                 {STEPS.map((label, i) => {
                   const reached = i < step || (i === step && step === 2);
                   const current = i === step && step !== 2;
@@ -119,7 +119,7 @@ export function TakeoffProgress({ job }: { job: JobDetailView }) {
                         {reached ? <Check className="size-3" aria-hidden /> : current ? <span className={cn("size-1.5 rounded-full", failed ? "bg-warn" : "animate-pulse bg-accent")} /> : null}
                         {i === 0 && failed ? "By hand" : label}
                       </span>
-                      {i < STEPS.length - 1 ? <span className="h-px w-3 bg-line" aria-hidden /> : null}
+                      {i < STEPS.length - 1 ? <span className="h-px w-2 bg-line sm:w-3" aria-hidden /> : null}
                     </li>
                   );
                 })}

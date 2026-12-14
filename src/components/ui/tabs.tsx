@@ -45,8 +45,8 @@ export function Tabs<K extends string>({
             onKeyDown={(e) => onKey(e, i)}
             onClick={() => onChange(t.key)}
             className={cn(
-              "-mb-px flex h-10 items-center gap-2 border-b-2 px-3 text-[14px] font-medium whitespace-nowrap transition-colors",
-              active ? "border-accent text-ink" : "border-transparent text-muted hover:text-ink",
+              "-mb-px flex h-11 items-center gap-2 border-b-2 px-3 text-[14px] font-medium whitespace-nowrap transition-colors duration-150",
+              active ? "border-ink text-ink" : "border-transparent text-muted hover:border-line-strong hover:text-ink",
             )}
           >
             {t.label}
@@ -54,7 +54,7 @@ export function Tabs<K extends string>({
               <span
                 className={cn(
                   "rounded-full px-1.5 py-px font-mono text-[11px] tabular",
-                  active ? "bg-accent-soft text-accent" : "bg-sunken text-muted",
+                  active ? "bg-ink text-white" : "bg-sunken text-muted",
                 )}
               >
                 {t.count}
@@ -103,7 +103,7 @@ export function Segmented<K extends string>({
   size?: "xs" | "sm";
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className="inline-flex rounded-md border border-line-strong bg-sunken p-0.5">
+    <div role="radiogroup" aria-label={label} className="inline-flex rounded-lg border border-line bg-sunken p-0.5">
       {options.map((o) => {
         const active = o.key === value;
         return (
@@ -115,7 +115,7 @@ export function Segmented<K extends string>({
             title={o.title}
             onClick={() => onChange(o.key)}
             className={cn(
-              "inline-flex items-center gap-1.5 rounded-[5px] font-medium whitespace-nowrap transition-colors",
+              "inline-flex items-center gap-1.5 rounded-md font-medium whitespace-nowrap transition-colors duration-150",
               size === "xs" ? "h-6 px-2 text-[12px]" : "h-7 px-2.5 text-[13px]",
               active ? "bg-surface text-ink shadow-[0_1px_2px_rgb(16_24_40/0.08)]" : "text-muted hover:text-ink",
             )}

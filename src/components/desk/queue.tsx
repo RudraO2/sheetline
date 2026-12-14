@@ -68,7 +68,7 @@ function kindLabel(s: DeskSheetView & { addendumNumber?: number | null }) {
 
 function Thumb({ sheet }: { sheet: DeskSheetView }) {
   return (
-    <div className="hidden h-12 w-[68px] shrink-0 overflow-hidden rounded border border-line bg-white sm:block">
+    <div className="hidden h-12 w-[68px] shrink-0 overflow-hidden rounded-md border border-line bg-white shadow-[0_1px_2px_rgb(22_24_29/0.06)] sm:block">
       {sheet.thumbUrl ? (
         <SheetImage src={sheet.thumbUrl} alt="" className="h-full w-full" />
       ) : (
@@ -184,9 +184,9 @@ export function DeskQueue() {
 
       {sheets && sheets.length ? (
         <Card className={cn("mb-6", nextReview && "border-accent-line")}>
-          <div className="flex flex-wrap items-center justify-between gap-4 px-5 py-4">
+          <div className="flex flex-wrap items-center justify-between gap-4 px-6 py-5">
             <div className="min-w-0">
-              <p className="text-[15px] font-semibold text-ink">
+              <p className="text-[16px] font-semibold tracking-tight text-ink">
                 {nextReview
                   ? `${plural(counts.byState.review, "sheet")} ready for review`
                   : counts.byState.working
@@ -223,7 +223,7 @@ export function DeskQueue() {
           description={sheets ? (rows.length === counts.total ? plural(counts.total, "sheet") : `${rows.length} of ${plural(counts.total, "sheet")} shown`) : undefined}
         />
         {sheets && sheets.length ? (
-          <div className="border-b border-line px-5 py-3">
+          <div className="border-b border-line px-6 py-3">
             <Disclosure inline summary="Search and filter" hint={filterHint || undefined} defaultOpen={!!filterHint}>
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 <label className="relative">
@@ -295,19 +295,8 @@ export function DeskQueue() {
             </button>
           </EmptyState>
         ) : (
-          <Table>
-            <THead>
-              <tr>
-                <TH>Promised by</TH>
-                <TH>Sheet</TH>
-                <TH>Customer and job</TH>
-                <TH className="text-right">Bills on approval</TH>
-                <TH className="w-px">
-                  <span className="sr-only">Open</span>
-                </TH>
-              </tr>
-            </THead>
-            <tbody>
+          <>
+            <ul className="divide-y divide-line md:hidden">
               {rows.map((s, idx) => {
                 const st = dueState(s.dueAt, now);
                 const href = `/desk/sheets/${s.id}`;
@@ -315,69 +304,126 @@ export function DeskQueue() {
                 const newGroup = idx === 0 || deskState(rows[idx - 1]) !== group;
                 return (
                   <Fragment key={s.id}>
-                  {newGroup ? (
-                    <tr className="border-t border-line bg-sunken/70">
-                      <td colSpan={5} className="px-5 py-1.5 text-[12px] font-medium text-ink-2">
+                    {newGroup ? (
+                      <li className="bg-sunken/70 px-5 py-2 text-[12px] font-medium text-ink-2">
                         {STATE_TITLE[group]} · {rows.filter((r) => deskState(r) === group).length}
-                      </td>
-                    </tr>
-                  ) : null}
-                  <TR
-                    className={cn("cursor-pointer hover:bg-sunken/60", st === "late" && "bg-bad-soft/40")}
-                    onClick={(e) => {
-                      if ((e.target as HTMLElement).closest("a,button")) return;
-                      router.push(href);
-                    }}
-                  >
-                    <TD>
-                      <Countdown at={s.dueAt} className="text-[13px]" showIcon />
-                      <div className="mt-0.5 text-[12px] text-muted">{dateTime(s.dueAt)}</div>
-                      {st === "late" || st === "soon" ? (
-                        <div className="mt-1">
-                          <RiskChip state={st} now={now} dueAt={s.dueAt} />
-                        </div>
-                      ) : null}
-                    </TD>
-                    <TD>
-                      <div className="flex items-center gap-3">
-                        <Thumb sheet={s} />
+                      </li>
+                    ) : null}
+                    <li className={cn("px-5 py-4", st === "late" && "bg-bad-soft/40")}>
+                      <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
-                          <Link href={href} className="font-mono text-[13px] font-semibold text-ink hover:text-accent">
+                          <Link href={href} className="font-mono text-[14px] font-semibold text-ink">
                             {sheetLabel(s)}
                           </Link>
-                          <div className="max-w-[260px] truncate text-[12px] text-muted" title={s.title ?? undefined}>
-                            {s.title ?? "Untitled sheet"}
-                          </div>
-                          <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
-                            <span className={cn("text-[11px] font-medium", s.kind === "revised" ? "text-accent" : "text-muted")}>{kindLabel(s)}</span>
-                            {s.rush ? <RushChip /> : null}
-                          </div>
+                          <p className="truncate text-[12px] text-muted">{s.title ?? "Untitled sheet"}</p>
+                          <p className="mt-0.5 truncate text-[12px] text-ink-2">
+                            {s.companyName} · {s.jobName}
+                          </p>
                         </div>
+                        <span className="shrink-0 font-mono text-[14px] font-semibold text-ink tabular">{money(s.priceCents)}</span>
                       </div>
-                    </TD>
-                    <TD>
-                      <div className="text-[13px] font-medium text-ink">{s.companyName}</div>
-                      <div className="max-w-[220px] truncate text-[12px] text-muted">{s.jobName}</div>
-                    </TD>
-                    <TD className="text-right">
-                      <div className="font-mono text-[13px] text-ink tabular">{money(s.priceCents)}</div>
-                      <div className="text-[11px] text-muted">
-                        {s.kind === "revised" ? meterLabel("sheets_revised") : meterLabel("sheets_taken_off")}
-                        {s.rush ? ` + ${money(displayRates().rushCents)} rush` : ""}
+                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Countdown at={s.dueAt} className="text-[12px]" showIcon />
+                          {st === "late" || st === "soon" ? <RiskChip state={st} now={now} dueAt={s.dueAt} /> : null}
+                          {s.rush ? <RushChip /> : null}
+                        </div>
+                        <ButtonLink href={href} size="sm" variant={group === "review" ? "primary" : "secondary"}>
+                          {group === "review" ? "Review" : group === "working" ? "Watch" : s.status === "in_progress" ? "Continue" : "Open"}
+                          <ChevronRight className="size-3.5" aria-hidden />
+                        </ButtonLink>
                       </div>
-                    </TD>
-                    <TD>
-                      <ButtonLink href={href} size="sm" variant={group === "review" ? "primary" : "secondary"}>
-                        {group === "review" ? "Review" : group === "working" ? "Watch" : s.status === "in_progress" ? "Continue" : "Open"}
-                        <ChevronRight className="size-3.5" aria-hidden />
-                      </ButtonLink>
-                    </TD>
-                  </TR>
+                    </li>
                   </Fragment>
                 );
               })}
-            </tbody>
-          </Table>
+            </ul>
+            <div className="hidden md:block">
+              <Table>
+                <THead>
+                  <tr>
+                    <TH>Promised by</TH>
+                    <TH>Sheet</TH>
+                    <TH>Customer and job</TH>
+                    <TH className="text-right">Bills on approval</TH>
+                    <TH className="w-px">
+                      <span className="sr-only">Open</span>
+                    </TH>
+                  </tr>
+                </THead>
+                <tbody>
+                  {rows.map((s, idx) => {
+                    const st = dueState(s.dueAt, now);
+                    const href = `/desk/sheets/${s.id}`;
+                    const group = deskState(s);
+                    const newGroup = idx === 0 || deskState(rows[idx - 1]) !== group;
+                    return (
+                      <Fragment key={s.id}>
+                      {newGroup ? (
+                        <tr className="border-t border-line bg-sunken/70">
+                          <td colSpan={5} className="px-6 py-2 text-[12px] font-medium text-ink-2">
+                            {STATE_TITLE[group]} · {rows.filter((r) => deskState(r) === group).length}
+                          </td>
+                        </tr>
+                      ) : null}
+                      <TR
+                        className={cn("cursor-pointer hover:bg-sunken/60", st === "late" && "bg-bad-soft/40")}
+                        onClick={(e) => {
+                          if ((e.target as HTMLElement).closest("a,button")) return;
+                          router.push(href);
+                        }}
+                      >
+                        <TD>
+                          <Countdown at={s.dueAt} className="text-[13px]" showIcon />
+                          <div className="mt-0.5 text-[12px] text-muted">{dateTime(s.dueAt)}</div>
+                          {st === "late" || st === "soon" ? (
+                            <div className="mt-1">
+                              <RiskChip state={st} now={now} dueAt={s.dueAt} />
+                            </div>
+                          ) : null}
+                        </TD>
+                        <TD>
+                          <div className="flex items-center gap-3">
+                            <Thumb sheet={s} />
+                            <div className="min-w-0">
+                              <Link href={href} className="font-mono text-[13px] font-semibold text-ink hover:text-accent">
+                                {sheetLabel(s)}
+                              </Link>
+                              <div className="max-w-[260px] truncate text-[12px] text-muted" title={s.title ?? undefined}>
+                                {s.title ?? "Untitled sheet"}
+                              </div>
+                              <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                                <span className={cn("text-[11px] font-medium", s.kind === "revised" ? "text-accent" : "text-muted")}>{kindLabel(s)}</span>
+                                {s.rush ? <RushChip /> : null}
+                              </div>
+                            </div>
+                          </div>
+                        </TD>
+                        <TD>
+                          <div className="text-[13px] font-medium text-ink">{s.companyName}</div>
+                          <div className="max-w-[220px] truncate text-[12px] text-muted">{s.jobName}</div>
+                        </TD>
+                        <TD className="text-right">
+                          <div className="font-mono text-[13px] text-ink tabular">{money(s.priceCents)}</div>
+                          <div className="text-[11px] text-muted">
+                            {s.kind === "revised" ? meterLabel("sheets_revised") : meterLabel("sheets_taken_off")}
+                            {s.rush ? ` + ${money(displayRates().rushCents)} rush` : ""}
+                          </div>
+                        </TD>
+                        <TD>
+                          <ButtonLink href={href} size="sm" variant={group === "review" ? "primary" : "secondary"}>
+                            {group === "review" ? "Review" : group === "working" ? "Watch" : s.status === "in_progress" ? "Continue" : "Open"}
+                            <ChevronRight className="size-3.5" aria-hidden />
+                          </ButtonLink>
+                        </TD>
+                      </TR>
+                      </Fragment>
+                    );
+                  })}
+                </tbody>
+              </Table>
+            </div>
+          </>
         )}
       </Card>
 
@@ -389,7 +435,7 @@ export function DeskQueue() {
       >
         <Card>
           {recent.length === 0 ? (
-            <p className="px-5 py-6 text-[13px] text-muted">{loading ? "Loading" : "No deliveries yet."}</p>
+            <p className="px-6 py-6 text-[13px] text-muted">{loading ? "Loading" : "No deliveries yet."}</p>
           ) : (
             <Table>
               <THead>

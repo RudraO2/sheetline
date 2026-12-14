@@ -100,7 +100,7 @@ export function WorkspaceSkeleton() {
         <Skeleton className="h-6 w-72" />
       </div>
       <div className="flex flex-1 flex-col lg:flex-row">
-        <div className="flex flex-1 items-center justify-center bg-[#e4e8ee]">
+        <div className="flex flex-1 items-center justify-center bg-[#e8e6e0]">
           <Spinner label="Loading the sheet" />
         </div>
         <div className="space-y-3 border-l border-line bg-surface p-4 lg:w-[440px]">
@@ -679,7 +679,7 @@ function Workspace({ detail, refresh }: { detail: Detail; refresh: () => Promise
               ) : null}
             </SheetViewer>
           ) : (
-            <div className="flex h-full items-center justify-center bg-[#e4e8ee] p-6">
+            <div className="flex h-full items-center justify-center bg-[#e8e6e0] p-6">
               {noDrawing ? (
                 <Card className="max-w-md">
                   <ErrorState

@@ -31,7 +31,7 @@ function RepairPanel({ job }: { job: JobDetailView }) {
   if (run.phase === "done") return null;
   return (
     <Card className="mb-6">
-      <div className="px-5 py-4">
+      <div className="px-6 py-5">
         {run.phase === "idle" ? (
           <Notice
             tone="warn"
@@ -92,11 +92,11 @@ function Header({ job }: { job: JobDetailView }) {
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-[22px] font-semibold tracking-tight text-ink">{job.name}</h1>
+            <h1 className="text-[24px] leading-[1.15] font-semibold tracking-[-0.025em] text-ink md:text-[30px]">{job.name}</h1>
             <JobStatusChip status={job.status} />
             {job.rush ? <RushChip /> : null}
           </div>
-          <p className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-muted">
+          <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-muted">
             {job.location ? (
               <span className="inline-flex items-center gap-1">
                 <MapPin className="size-3.5" aria-hidden />
@@ -109,7 +109,7 @@ function Header({ job }: { job: JobDetailView }) {
           </p>
         </div>
       </div>
-      <Card className="mt-5 grid grid-cols-2 gap-px overflow-hidden bg-line md:grid-cols-4">
+      <Card className="mt-6 grid grid-cols-2 gap-px overflow-hidden bg-line md:grid-cols-4">
         <div className="bg-surface px-5 py-4">
           <Stat label={`Sheets for ${boardWord()} and paint`} value={`${relevant} / ${job.sheetCounts.total}`} hint="The rest cost nothing" />
         </div>
@@ -119,8 +119,9 @@ function Header({ job }: { job: JobDetailView }) {
         <div className="bg-surface px-5 py-4">
           <Stat label="Replaced by addenda" value={String(job.sheetCounts.revised)} hint={plural(job.sets.filter((s) => s.kind === "addendum").length, "addendum", "addenda")} />
         </div>
-        <div className="bg-surface px-5 py-4">
+        <div className="bg-ink px-5 py-4">
           <Stat
+            inverse
             label="Billed on this job"
             value={money(jobBillTotal(job))}
             hint={
@@ -165,10 +166,16 @@ function NextStep({ job, isDraft, onOpen }: { job: JobDetailView; isDraft: boole
     return null;
   }
   return (
-    <Card className="mt-5 flex flex-wrap items-center justify-between gap-4 border-accent-line bg-accent-soft/50 px-5 py-4">
-      <div className="min-w-0">
-        <div className="text-[15px] font-semibold text-ink">{title}</div>
+    <Card className="mt-4 flex flex-wrap items-center justify-between gap-4 border-accent-line bg-accent-soft/60 px-5 py-4">
+      <div className="flex min-w-0 items-start gap-3">
+        <span aria-hidden className="relative mt-1.5 flex size-2.5 shrink-0">
+          <span className="absolute inset-0 animate-ping rounded-full bg-accent/40 motion-reduce:hidden" />
+          <span className="relative size-2.5 rounded-full bg-accent" />
+        </span>
+        <div className="min-w-0">
+        <div className="text-[15px] font-semibold tracking-tight text-ink">{title}</div>
         <div className="mt-0.5 text-[13px] text-muted">{detail}</div>
+        </div>
       </div>
       {action ? (
         <Button variant="primary" size="sm" onClick={() => onOpen(action.tab)}>

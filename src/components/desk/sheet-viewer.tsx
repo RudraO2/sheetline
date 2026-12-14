@@ -708,7 +708,7 @@ export function SheetViewer(props: SheetViewerProps) {
   return (
     <div
       ref={containerRef}
-      className="relative h-full min-h-[360px] w-full touch-none overflow-hidden bg-[#e4e8ee] select-none"
+      className="relative h-full min-h-[360px] w-full touch-none overflow-hidden bg-[#e8e6e0] select-none"
       style={{ cursor: cursorStyle }}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}

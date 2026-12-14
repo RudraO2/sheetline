@@ -571,10 +571,10 @@ export function Billing() {
               Showing billing from {updatedAt ? dateTime(updatedAt) : "earlier"}. The latest refresh failed: {errorMessage(error)}
             </Notice>
           ) : null}
-          <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-            <Card className="px-5 py-4">
-              <Stat label="Bill so far" value={money(billing.preview?.totalCents ?? 0)} hint="After credits" />
-            </Card>
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <div className="rounded-2xl bg-ink px-5 py-4 shadow-card">
+              <Stat inverse label="Bill so far" value={money(billing.preview?.totalCents ?? 0)} hint="After credits" />
+            </div>
             <Card className="px-5 py-4">
               <Stat label="Prepaid sheet credits" value={money(billing.credits.availableCents)} hint="Available now" />
             </Card>
@@ -586,7 +586,11 @@ export function Billing() {
               />
             </Card>
             <Card className="px-5 py-4">
-              <Stat label="Next invoice" value={billing.period.end ? dateOnly(billing.period.end) : "–"} hint="End of billing period" />
+              <Stat
+                label="Next invoice"
+                value={<span className="font-sans text-[22px]">{billing.period.end ? dateOnly(billing.period.end) : "–"}</span>}
+                hint="End of billing period"
+              />
             </Card>
           </div>
           <div className="grid grid-cols-1 gap-6 xl:grid-cols-[1.35fr_1fr]">

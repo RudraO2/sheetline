@@ -13,7 +13,6 @@ import { cn } from "@/lib/client/cn";
 import type { StepState } from "@/lib/client/steps";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Card, CardBody, CardHeader, PageHeader, Stat } from "@/components/ui/card";
-import { Chip } from "@/components/ui/chip";
 import { inputClass } from "@/components/ui/field";
 import { ErrorState, Notice, Skeleton } from "@/components/ui/states";
 import { ProgressSteps } from "@/components/ui/steps";
@@ -55,24 +54,39 @@ function ClockCard() {
     );
   const st = demo.clock?.status ?? "none";
   return (
-    <Card>
-      <CardHeader
-        title="Sandbox clock"
-        description="This customer lives on its own Stripe test clock. Due times, late credits and the billing month all run on it."
-        actions={
-          demo.clock ? (
-            <Chip tone={st === "ready" ? "ok" : st === "advancing" ? "accent" : "bad"} dot>
-              {st === "ready" ? "Ready" : st === "advancing" ? "Moving" : st}
-            </Chip>
-          ) : (
-            <Chip tone="warn">No test clock</Chip>
-          )
-        }
-      />
-      <CardBody className="grid grid-cols-1 gap-5 sm:grid-cols-3">
-        <Stat label="Time on the clock" value={<span className="text-[18px]">{dateTime(demo.clock?.frozenTime ?? demo.clockNow)}</span>} hint="Frozen until it is moved" />
-        <Stat label="Billing month" value={<span className="text-[18px]">{demo.period ? period(demo.period.start, demo.period.end) : "–"}</span>} hint={demo.subscription ? `Subscription ${demo.subscription.status}` : "No subscription yet"} />
+    <section className="overflow-hidden rounded-2xl bg-ink text-white shadow-card">
+      <header className="flex flex-wrap items-start justify-between gap-3 border-b border-white/10 px-6 py-4">
+        <div className="min-w-0">
+          <h2 className="text-[15px] font-semibold tracking-tight">Sandbox clock</h2>
+          <p className="mt-0.5 text-[13px] text-white/55">
+            This customer lives on its own Stripe test clock. Due times, late credits and the billing month all run on it.
+          </p>
+        </div>
+        {demo.clock ? (
+          <span
+            className={`inline-flex h-[22px] items-center gap-1.5 rounded-full border px-2 text-[12px] font-medium ${
+              st === "ready" ? "border-[#7ddba8]/30 bg-[#7ddba8]/10 text-[#7ddba8]" : st === "advancing" ? "border-[#8ea4ff]/30 bg-[#8ea4ff]/10 text-[#8ea4ff]" : "border-[#f6a59c]/30 bg-[#f6a59c]/10 text-[#f6a59c]"
+            }`}
+          >
+            <span aria-hidden className={`size-1.5 rounded-full bg-current ${st === "advancing" ? "animate-pulse" : ""}`} />
+            {st === "ready" ? "Ready" : st === "advancing" ? "Moving" : st}
+          </span>
+        ) : (
+          <span className="inline-flex h-[22px] items-center rounded-full border border-[#f3d6a2]/30 bg-[#f3d6a2]/10 px-2 text-[12px] font-medium text-[#f3d6a2]">
+            No test clock
+          </span>
+        )}
+      </header>
+      <div className="grid grid-cols-1 gap-5 px-6 py-5 sm:grid-cols-3">
+        <Stat inverse label="Time on the clock" value={<span className="text-[18px]">{dateTime(demo.clock?.frozenTime ?? demo.clockNow)}</span>} hint="Frozen until it is moved" />
         <Stat
+          inverse
+          label="Billing month"
+          value={<span className="text-[18px]">{demo.period ? period(demo.period.start, demo.period.end) : "–"}</span>}
+          hint={demo.subscription ? `Subscription ${demo.subscription.status}` : "No subscription yet"}
+        />
+        <Stat
+          inverse
           label="Last invoice"
           value={<span className="text-[18px]">{demo.lastInvoice ? money(demo.lastInvoice.totalCents) : "None yet"}</span>}
           hint={
@@ -85,8 +99,8 @@ function ClockCard() {
             )
           }
         />
-      </CardBody>
-    </Card>
+      </div>
+    </section>
   );
 }
 
