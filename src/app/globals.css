@@ -50,6 +50,16 @@
   }
 }
 
+@keyframes nudge {
+  0%,
+  100% {
+    transform: translateY(-1px);
+  }
+  50% {
+    transform: translateY(2px);
+  }
+}
+
 @keyframes flash {
   from {
     background-color: var(--color-accent-soft);
