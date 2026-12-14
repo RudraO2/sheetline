@@ -1,24 +1,39 @@
 import Link from "next/link";
 import { cn } from "@/lib/client/cn";
 
-/** Mark: a drawing sheet with a title block strip and one highlighted revision cloud line. */
-export function LogoMark({ className }: { className?: string }) {
+/**
+ * Mark: one drawing sheet with its title-block strip on the right, two lines of drawing,
+ * and one measured line in brand blue. Same drawing as public/brand/logo-mark.svg.
+ */
+export function LogoMark({ className, paper = "#fff" }: { className?: string; paper?: string }) {
   return (
-    <svg viewBox="0 0 24 24" className={cn("size-6", className)} aria-hidden>
-      <rect x="2.5" y="4" width="19" height="16" rx="2" fill="#fff" stroke="currentColor" strokeWidth="1.5" />
-      <path d="M16.5 4v16" stroke="currentColor" strokeWidth="1.5" />
-      <path d="M5.5 9h8M5.5 12.5h5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-      <path d="M5.5 16h8" stroke="var(--color-accent)" strokeWidth="2" strokeLinecap="round" />
+    <svg viewBox="5 14 54 36" className={cn("h-5 w-[30px]", className)} aria-hidden fill="none">
+      <rect x="7" y="16" width="50" height="32" rx="3.5" fill={paper} stroke="currentColor" strokeWidth="2.8" />
+      <path d="M46.6 16v32M46.6 29.8H57M46.6 37.8H57" stroke="currentColor" strokeWidth="2.4" />
+      <path d="M12.8 25.8h29.6M12.8 32h20.4" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" />
+      <path d="M12.8 38.8h29.2M12.8 36.4v4.8M42 36.4v4.8" stroke="var(--color-accent)" strokeWidth="2.6" strokeLinecap="round" />
     </svg>
   );
 }
 
-export function Wordmark({ href = "/", className, suffix }: { href?: string; className?: string; suffix?: string }) {
+export function Wordmark({
+  href = "/",
+  className,
+  suffix,
+  tone = "light",
+}: {
+  href?: string;
+  className?: string;
+  suffix?: string;
+  /** "dark" for use on an ink background: white lines, see-through sheet. */
+  tone?: "light" | "dark";
+}) {
+  const dark = tone === "dark";
   return (
-    <Link href={href} className={cn("inline-flex items-center gap-2 text-ink", className)}>
-      <LogoMark className="text-ink" />
-      <span className="text-[15px] font-semibold tracking-tight">Sheetline</span>
-      {suffix ? <span className="text-[13px] font-normal text-muted">{suffix}</span> : null}
+    <Link href={href} className={cn("group inline-flex items-center gap-2.5", dark ? "text-white" : "text-ink", className)}>
+      <LogoMark paper={dark ? "transparent" : "#fff"} className="transition-transform duration-300 group-hover:-rotate-3" />
+      <span className="text-[16px] font-semibold tracking-[-0.02em]">Sheetline</span>
+      {suffix ? <span className={cn("text-[13px] font-normal", dark ? "text-white/60" : "text-muted")}>{suffix}</span> : null}
     </Link>
   );
 }
